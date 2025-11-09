@@ -1,2 +1,2 @@
-# drunk-drving-detection
+# drunk-driving-detection
 AI 기반 운전자 모니터링 시스템으로, 차량 내부 및 외부 카메라 영상을 분석하여 음주운전이 의심되는 상황을 탐지하는 프로젝트입니다. 
