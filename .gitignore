@@ -1,0 +1,13 @@
+# Python venv
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# 프로젝트에서 제외할 폴더
+outputs/
+uploads/
+
+# 기타 OS 불필요 파일
+.DS_Store

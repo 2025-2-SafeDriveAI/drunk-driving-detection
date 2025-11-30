@@ -1,0 +1,63 @@
+/* --- (기존 스타일과 동일) --- */
+body {
+    font-family: 'Malgun Gothic', '맑은 고딕', sans-serif;
+    background-color: #f9f9f9;
+    padding: 20px;
+    width: 80%;
+    margin: 0 auto;
+}
+.split-screen-container {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border: 1px solid #ccc;
+    padding: 10px;
+    background-color: #fff;
+    border-radius: 8px;
+}
+.panels-wrapper {
+    display: flex;
+    gap: 20px;
+}
+.panel {
+    flex: 1;
+    border: 1px dashed #999;
+    padding: 15px;
+}
+/* ... (기타 기존 스타일) ... */
+.status-section { border: 1px dashed #999; padding: 15px; background-color: #f8f8f8; }
+h3, h4 { margin-top: 0; margin-bottom: 10px; }
+p { margin: 5px 0; }
+.status-section .status-ok { color: #28a745; }
+.status-section .status-ok span { font-weight: bold; }
+
+/* 1. 사용자가 클릭할 '비디오 영역' div 스타일 */
+.video-placeholder {
+    width: 100%;
+    min-height: 200px;
+    background-color: #f0f0f0;
+    border: 1px solid #ddd;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #777;
+    margin-bottom: 15px;
+
+    /* [추가] 마우스 커서를 손가락 모양으로 변경 */
+    cursor: pointer; 
+    transition: background-color 0.3s;
+}
+
+/* [추가] 마우스를 올렸을 때 약간 어둡게 */
+.video-placeholder:hover {
+    background-color: #e9e9e9;
+}
+
+/* 2. 파일 선택 후 교체될 <video> 태그의 스타일 */
+.video-player {
+    width: 100%;
+    height: auto;
+    margin-bottom: 15px;
+    border: 1px solid #ddd;
+    background-color: #000;
+}
