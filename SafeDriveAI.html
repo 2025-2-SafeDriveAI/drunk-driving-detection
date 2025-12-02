@@ -8,48 +8,64 @@
 </head>
 <body>
 
-    <h2>SafeDriveAI</h2>
+    <header class="header">
+        <h1>SafeDriveAI</h1>
+        <p class="subtitle">실시간 음주·졸음 운전 탐지 시스템</p>
+    </header>
 
-    <div class="split-screen-container">
+    <div class="container">
         
-        <div class="panels-wrapper">
+        <div class="panels">
             
-            <div class="panel left-panel">
+            <!-- 왼쪽: 내부 카메라 (졸음 탐지 예비) -->
+            <div class="panel left">
                 <h3>내부 카메라</h3>
-
-                <div id="placeholder-left" class="video-placeholder">
-                    <p>웹캠 로딩 중...</p>
+                <div id="webcam-placeholder" class="video-box">
+                    <p>웹캠 연결 중...</p>
                 </div>
-                
-                <input type="file" id="upload-left" accept="video/*" style="display: none;">
-
-                <div class="info-section">
-                    <h4>[지표]</h4>
+                <div class="info">
+                    <h4>운전자 상태</h4>
+                    <p>졸음 감지 준비 중</p>
                 </div>
             </div>
             
-            <div class="panel right-panel">
+            <!-- 오른쪽: 외부 카메라 (음주 운전 탐지 핵심) -->
+            <div class="panel right">
                 <h3>외부 카메라</h3>
-
-                <div id="placeholder-right" class="video-placeholder">
-                    <p>클릭해서 비디오 업로드</p>
+                
+                <!-- 업로드 전 -->
+                <div id="upload-area" class="video-box upload-prompt">
+                    <div class="upload-icon">Click to upload video</div>
+                    <p>주행 영상 업로드 (.mp4)</p>
                 </div>
 
-                <input type="file" id="upload-right" accept="video/*" style="display: none;">                
-                
-                <div class="info-section">
-                    <h4>[차선]</h4>
-                    <p>이탈: 0</p>
+                <!-- 처리 중 로딩 -->
+                <div id="loading-area" class="video-box loading" style="display:none;">
+                    <div class="spinner"></div>
+                    <p>분석 중입니다... <span id="progress-text">0%</span></p>
+                </div>
+
+                <!-- 결과 영상 -->
+                <video id="result-video" class="video-box" controls style="display:none;"></video>
+
+                <input type="file" id="video-input" accept="video/mp4" style="display:none;">
+
+                <div class="info">
+                    <h4>차선 이탈 분석</h4>
+                    <p>SDLP: <span id="sdlp">0.000</span>m</p>
+                    <p>Risk Score: <span id="risk">0</span></p>
                 </div>
             </div>
 
-        </div> 
-        <div class="status-section">
-            <h4>음주 운전 여부 확인</h4>
-            <p class="status-ok"><span>●</span> 정상 주행 중...</p>
         </div>
 
-    </div> 
-    <script src="SafeDriveAi.js"></script>
+        <!-- 최종 판정 -->
+        <div class="result-box">
+            <h3>음주 운전 판정 결과</h3>
+            <p id="verdict" class="status normal">정상 주행 중</p>
+        </div>
+    </div>
+
+    <script src="SafeDriveAI.js"></script>
 </body>
 </html>

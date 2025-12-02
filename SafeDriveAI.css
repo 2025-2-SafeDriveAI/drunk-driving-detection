@@ -1,63 +1,143 @@
-/* --- (기존 스타일과 동일) --- */
+/* SafeDriveAI.css - 수정 완료 버전 */
+* { margin:0; padding:0; box-sizing:border-box; }
 body {
-    font-family: 'Malgun Gothic', '맑은 고딕', sans-serif;
-    background-color: #f9f9f9;
-    padding: 20px;
-    width: 80%;
+    font-family: 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg, #627df7 0%, #205bf0 100%);
+    min-height: 100vh;
+    color: #333;
+}
+
+.header {
+    text-align: center;
+    padding: 30px 20px;
+    color: white;
+}
+.header h1 {
+    font-size: 3.5rem;
+    font-weight: 800;
+    margin-bottom: 10px;
+}
+.subtitle {
+    font-size: 1.2rem;
+    opacity: 0.9;
+}
+
+.container {
+    max-width: 1400px;
     margin: 0 auto;
+    padding: 20px;
 }
-.split-screen-container {
+
+.panels {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
-    border: 1px solid #ccc;
-    padding: 10px;
-    background-color: #fff;
-    border-radius: 8px;
+    gap: 30px;
+    margin-bottom: 30px;
 }
-.panels-wrapper {
-    display: flex;
-    gap: 20px;
-}
+
 .panel {
     flex: 1;
-    border: 1px dashed #999;
-    padding: 15px;
+    background: white;
+    border-radius: 16px;
+    padding: 25px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    transition: transform 0.3s;
 }
-/* ... (기타 기존 스타일) ... */
-.status-section { border: 1px dashed #999; padding: 15px; background-color: #f8f8f8; }
-h3, h4 { margin-top: 0; margin-bottom: 10px; }
-p { margin: 5px 0; }
-.status-section .status-ok { color: #28a745; }
-.status-section .status-ok span { font-weight: bold; }
+.panel:hover { transform: translateY(-5px); }
 
-/* 1. 사용자가 클릭할 '비디오 영역' div 스타일 */
-.video-placeholder {
+.panel h3 {
+    font-size: 1.4rem;
+    margin-bottom: 15px;
+    color: #444;
+}
+
+.video-box {
     width: 100%;
-    min-height: 200px;
-    background-color: #f0f0f0;
-    border: 1px solid #ddd;
+    height: 320px;
+    background: #000;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 20px;
+    position: relative;
+}
+
+/* 비디오 요소 스타일 추가 */
+.video-box video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.upload-prompt {
+    background: #f8f9fa;
+    border: 3px dashed #aaa;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    color: #777;
-    margin-bottom: 15px;
-
-    /* [추가] 마우스 커서를 손가락 모양으로 변경 */
-    cursor: pointer; 
-    transition: background-color 0.3s;
+    cursor: pointer;  /* 수정: poainter → pointer */
+    transition: all 0.3s;
+}
+.upload-prompt:hover {
+    background: #e9ecef;
+    border-color: #667eea;
+}
+.upload-icon {
+    font-size: 3rem;
+    margin-bottom: 10px;
+}
+.upload-prompt p {
+    color: #666;
+    font-size: 1.1rem;
 }
 
-/* [추가] 마우스를 올렸을 때 약간 어둡게 */
-.video-placeholder:hover {
-    background-color: #e9e9e9;
+.loading {
+    background: #111;
+    color: white;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
 }
+.spinner {
+    width: 50px;
+    height: 50px;
+    border: 5px solid #333;
+    border-top: 5px solid #667eea;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 20px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 
-/* 2. 파일 선택 후 교체될 <video> 태그의 스타일 */
-.video-player {
-    width: 100%;
-    height: auto;
+.info {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 10px;
+}
+.info h4 { margin-bottom: 10px; color: #555; }
+.info p { margin: 8px 0; font-size: 1.1rem; }
+.info span { font-weight: bold; color: #667eea; }
+
+.result-box {
+    background: white;
+    padding: 30px;
+    border-radius: 16px;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+}
+.result-box h3 {
+    font-size: 1.8rem;
     margin-bottom: 15px;
-    border: 1px solid #ddd;
-    background-color: #000;
+    color: #444;
+}
+#verdict {
+    font-size: 2rem;
+    font-weight: bold;
+}
+.normal { color: #28a745; }
+.warning { color: #ffc107; }
+.danger { color: #dc3545; animation: pulse 2s infinite; }
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
 }

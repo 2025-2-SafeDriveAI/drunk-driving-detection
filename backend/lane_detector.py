@@ -1,262 +1,235 @@
+"""
+lane_detector.py
+차선 감지 모듈 - Canny Edge Detection + Hough Transform
+"""
+
 import cv2
 import numpy as np
-from collections import deque
 
 
 class LaneDetector:
-    """차선 검출 및 형광색 표시 클래스"""
+    """차선 감지 클래스"""
     
     def __init__(self):
-        self.lane_positions = deque(maxlen=90)  # 3초치 위치 기록 (30fps 기준)
-        self.departure_count = 0
-        self.frame_count = 0
+        # Canny Edge Detection 파라미터
+        self.canny_low = 50
+        self.canny_high = 150
         
-    def detect_and_draw(self, frame):
+        # Hough Transform 파라미터 (개선됨!)
+        self.rho = 1  # 2 → 1 (더 정밀하게)
+        self.theta = np.pi / 180
+        self.threshold = 20  # 30 → 20 (더 많은 라인 검출)
+        self.min_line_length = 40  # 50 → 40
+        self.max_line_gap = 150  # 100 → 150 (연결성 향상)
+        
+        # 차선 안정화 (이동 평균)
+        self.left_lane_history = []
+        self.right_lane_history = []
+        self.history_length = 10  # 10프레임 평균
+        
+        # 이전 프레임 차선 저장
+        self.prev_left_lane = None
+        self.prev_right_lane = None
+    
+    def detect_lanes(self, frame):
         """
-        차선을 검출하고 형광색으로 표시
+        프레임에서 좌우 차선 감지
         
         Args:
             frame: 입력 프레임 (BGR)
             
         Returns:
-            result_frame: 차선이 표시된 프레임
-            lane_info: 차선 정보 딕셔너리
+            left_lane: 좌측 차선 [(x1,y1), (x2,y2)] or None
+            right_lane: 우측 차선 [(x1,y1), (x2,y2)] or None
         """
         height, width = frame.shape[:2]
         
-        # 1. 차선 검출
-        edges = self._preprocess(frame)
-        lines = self._detect_lines(edges)
-        
-        # 2. 좌우 차선 분리 (height도 같이 전달)
-        left_lines, right_lines = self._separate_lanes(lines, width, height)
-        
-        # 3. 차선 사이 형광색 영역 그리기
-        result_frame, lane_info = self._draw_lane_area(
-            frame, left_lines, right_lines, width, height
-        )
-        
-        return result_frame, lane_info
-    
-    # ======================================================================
-    # 1) 전처리 단계: 차선 색(흰/노랑) 위주로 마스크 + Canny 엣지
-    # ======================================================================
-    def _preprocess(self, frame):
-        """영상 전처리 (차선 색 필터 + Canny Edge Detection)"""
-        # HLS 색공간으로 변환
-        hls = cv2.cvtColor(frame, cv2.COLOR_BGR2HLS)
-
-        # 흰색 차선 마스크
-        lower_white = np.array([0, 180, 0])
-        upper_white = np.array([255, 255, 255])
-        white_mask = cv2.inRange(hls, lower_white, upper_white)
-
-        # 노란색 차선 마스크
-        lower_yellow = np.array([15, 40, 80])
-        upper_yellow = np.array([35, 204, 255])
-        yellow_mask = cv2.inRange(hls, lower_yellow, upper_yellow)
-
-        # 흰 + 노란색만 남기기
-        mask = cv2.bitwise_or(white_mask, yellow_mask)
-        masked = cv2.bitwise_and(frame, frame, mask=mask)
-
-        # 그레이스케일 변환
-        gray = cv2.cvtColor(masked, cv2.COLOR_BGR2GRAY)
-
-        # 가우시안 블러로 노이즈 제거
-        blur = cv2.GaussianBlur(gray, (5, 5), 0)
-
-        # Canny Edge Detection
-        edges = cv2.Canny(blur, 50, 150)
-
-        return edges
-
-    # ======================================================================
-    # 2) Hough로 직선 검출: 도로 부분만 ROI로 사용
-    # ======================================================================
-    def _detect_lines(self, edges):
-        """Hough Transform으로 직선 검출"""
-        height, width = edges.shape
-        
-        # ROI (Region of Interest) 설정 - 화면 하단 도로 영역만 사용
-        mask = np.zeros_like(edges)
+        # 1. ROI 설정 (화면 하단 70% - 더 넓게!)
         roi_vertices = np.array([[
-            (int(width * 0.05), height),
-            (int(width * 0.45), int(height * 0.6)),
-            (int(width * 0.55), int(height * 0.6)),
-            (int(width * 0.95), height)
+            (int(width * 0.05), height),              # 좌하
+            (int(width * 0.40), int(height * 0.30)),  # 좌상 (더 높게!)
+            (int(width * 0.60), int(height * 0.30)),  # 우상
+            (int(width * 0.95), height)               # 우하
         ]], dtype=np.int32)
+        
+        # 2. Grayscale 변환
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        
+        # 3. Gaussian Blur (노이즈 제거)
+        blur = cv2.GaussianBlur(gray, (5, 5), 0)
+        
+        # 4. Canny Edge Detection
+        edges = cv2.Canny(blur, self.canny_low, self.canny_high)
+        
+        # 5. ROI 마스킹
+        mask = np.zeros_like(edges)
         cv2.fillPoly(mask, roi_vertices, 255)
         masked_edges = cv2.bitwise_and(edges, mask)
         
-        # Hough Line Transform (노이즈 줄이도록 파라미터 약간 타이트하게)
+        # 6. Hough Transform으로 직선 검출
         lines = cv2.HoughLinesP(
             masked_edges,
-            rho=1,
-            theta=np.pi / 180,
-            threshold=40,
-            minLineLength=60,   # 너무 짧은 선 제거
-            maxLineGap=50
+            rho=self.rho,
+            theta=self.theta,
+            threshold=self.threshold,
+            minLineLength=self.min_line_length,
+            maxLineGap=self.max_line_gap
         )
         
-        return lines
-
-    # ======================================================================
-    # 3) 좌/우 차선 분리: 위치 + 길이 + 기울기 모두 필터링
-    # ======================================================================
-    def _separate_lanes(self, lines, width, height):
-        """검출된 직선들을 좌우 차선으로 분리"""
+        if lines is None:
+            # 차선이 안 보이면 이전 프레임 차선 사용
+            return self.prev_left_lane, self.prev_right_lane
+        
+        # 7. 좌우 차선 분류 및 평균화
+        left_lane, right_lane = self._classify_and_average_lanes(lines, width, height)
+        
+        # 8. 차선 안정화 (이동 평균)
+        left_lane = self._stabilize_lane(left_lane, self.left_lane_history, is_left=True)
+        right_lane = self._stabilize_lane(right_lane, self.right_lane_history, is_left=False)
+        
+        # 이전 프레임 저장
+        self.prev_left_lane = left_lane
+        self.prev_right_lane = right_lane
+        
+        return left_lane, right_lane
+    
+    def _classify_and_average_lanes(self, lines, width, height):
+        """
+        검출된 라인들을 좌우로 분류하고 평균화 (개선됨!)
+        
+        Args:
+            lines: Hough Transform 결과
+            width: 프레임 너비
+            height: 프레임 높이
+            
+        Returns:
+            left_lane, right_lane
+        """
         left_lines = []
         right_lines = []
         
-        if lines is None:
-            return left_lines, right_lines
+        # 화면 중앙
+        center_x = width // 2
         
         for line in lines:
             x1, y1, x2, y2 = line[0]
-
-            # 화면 위쪽(하늘/건물)에 떠 있는 직선은 제외
-            if y1 < height * 0.5 and y2 < height * 0.5:
-                continue
-
-            # 너무 짧은 선 제거
-            length = np.hypot(x2 - x1, y2 - y1)
-            if length < 50:
-                continue
             
-            # 기울기 계산 (0으로 나누기 방지)
+            # 기울기 계산
             if x2 - x1 == 0:
                 continue
+            
             slope = (y2 - y1) / (x2 - x1)
             
-            # 왼쪽 차선: 음의 기울기, 화면 왼쪽 영역
-            if slope < -0.4 and x1 < width * 0.5 and x2 < width * 0.6:
-                left_lines.append([x1, y1, x2, y2])
-
-            # 오른쪽 차선: 양의 기울기, 화면 오른쪽 영역
-            elif slope > 0.4 and x1 > width * 0.4 and x2 > width * 0.5:
-                right_lines.append([x1, y1, x2, y2])
+            # 너무 수평인 선 제거
+            if abs(slope) < 0.3:
+                continue
+            
+            # 화면 중앙 기준으로 좌우 분류 (더 명확하게!)
+            # 선분의 중점 계산
+            mid_x = (x1 + x2) // 2
+            
+            # 좌측 차선: 중점이 화면 왼쪽 & 음수 기울기
+            if mid_x < center_x and slope < 0:
+                left_lines.append(line[0])
+            # 우측 차선: 중점이 화면 오른쪽 & 양수 기울기
+            elif mid_x > center_x and slope > 0:
+                right_lines.append(line[0])
         
-        return left_lines, right_lines
+        # 평균 차선 계산
+        left_lane = self._average_lane(left_lines, height, width)
+        right_lane = self._average_lane(right_lines, height, width)
+        
+        return left_lane, right_lane
     
-    # ======================================================================
-    # 4) 여러 선분을 평균내서 한 개의 대표 직선으로 만들기
-    # ======================================================================
-    def _average_lines(self, lines, height, width):
-        """여러 선분을 하나의 평균 직선으로 변환"""
-        if not lines:
+    def _average_lane(self, lines, height, width):
+        """
+        여러 선분을 평균내어 하나의 차선으로 (개선됨 - 더 안정적)
+        
+        Args:
+            lines: 차선 선분 리스트
+            height: 프레임 높이
+            width: 프레임 너비
+            
+        Returns:
+            [(x1, y1), (x2, y2)] or None
+        """
+        if len(lines) == 0:
             return None
         
+        # 모든 점 수집
         x_coords = []
         y_coords = []
         
-        for x1, y1, x2, y2 in lines:
+        for line in lines:
+            x1, y1, x2, y2 = line
             x_coords.extend([x1, x2])
             y_coords.extend([y1, y2])
         
-        if len(x_coords) < 2:
+        # 선형 회귀로 평균 차선 계산
+        try:
+            poly = np.polyfit(y_coords, x_coords, 1)
+        except:
             return None
         
-        # 다항식 피팅 (1차 직선)
-        poly = np.polyfit(y_coords, x_coords, 1)
-        
-        # y좌표는 화면 하단(height)부터 중간(height*0.6)까지
-        y1 = height
-        y2 = int(height * 0.6)
+        # 차선의 시작점(하단)과 끝점(상단) 계산 - 고정!
+        y1 = int(height * 0.98)  # 화면 하단 98%
+        y2 = int(height * 0.35)  # 화면 상단 35%까지 - 항상 고정!
         
         x1 = int(poly[0] * y1 + poly[1])
         x2 = int(poly[0] * y2 + poly[1])
         
-        return [x1, y1, x2, y2]
+        # 화면 밖으로 나가는 것 방지
+        x1 = max(0, min(x1, width))
+        x2 = max(0, min(x2, width))
+        
+        return [(x1, y1), (x2, y2)]
     
-    # ======================================================================
-    # 5) 차선 사이 형광 영역 + 위치 비율 계산
-    # ======================================================================
-    def _draw_lane_area(self, frame, left_lines, right_lines, width, height):
-        """차선 사이 형광색 영역 그리기"""
-        overlay = frame.copy()
-        lane_info = {
-            'left_detected': bool(left_lines),
-            'right_detected': bool(right_lines),
-            'position_ratio': None
-        }
+    def _stabilize_lane(self, lane, history, is_left):
+        """
+        차선 안정화 - 이동 평균
         
-        # 좌우 차선을 각각 하나의 직선으로 평균화
-        left_lane = self._average_lines(left_lines, height, width)
-        right_lane = self._average_lines(right_lines, height, width)
+        Args:
+            lane: 현재 프레임 차선
+            history: 차선 히스토리 리스트
+            is_left: 좌측 차선 여부
+            
+        Returns:
+            안정화된 차선
+        """
+        if lane is None:
+            # 차선 감지 실패 시 이전 평균 사용
+            if len(history) > 0:
+                return self._average_history(history)
+            else:
+                return None
         
-        # 양쪽 차선이 모두 검출된 경우
-        if left_lane and right_lane:
-            # 사다리꼴 영역 포인트 생성
-            pts = np.array([
-                [left_lane[0], left_lane[1]],    # 왼쪽 하단
-                [left_lane[2], left_lane[3]],    # 왼쪽 상단
-                [right_lane[2], right_lane[3]],  # 오른쪽 상단
-                [right_lane[0], right_lane[1]]   # 오른쪽 하단
-            ], dtype=np.int32)
-            
-            # 형광 녹색으로 영역 채우기 (투명도 적용)
-            cv2.fillPoly(overlay, [pts], (0, 255, 0))
-            cv2.addWeighted(overlay, 0.3, frame, 0.7, 0, frame)
-            
-            # 차선 자체도 선으로 그리기 (더 명확하게)
-            cv2.line(
-                frame,
-                (left_lane[0], left_lane[1]),
-                (left_lane[2], left_lane[3]),
-                (0, 255, 255),
-                3
-            )
-            cv2.line(
-                frame,
-                (right_lane[0], right_lane[1]),
-                (right_lane[2], right_lane[3]),
-                (0, 255, 255),
-                3
-            )
-            
-            # 차량 위치 계산 (차선 중앙 대비)
-            lane_center = (left_lane[0] + right_lane[0]) / 2
-            vehicle_center = width / 2
-            lane_width = abs(right_lane[0] - left_lane[0])
-            
-            if lane_width > 0:
-                position_ratio = (vehicle_center - lane_center) / lane_width
-                lane_info['position_ratio'] = position_ratio
-                self.lane_positions.append(position_ratio)
+        # 히스토리에 추가
+        history.append(lane)
         
-        return frame, lane_info
+        # 히스토리 길이 제한
+        if len(history) > self.history_length:
+            history.pop(0)
+        
+        # 이동 평균 계산
+        return self._average_history(history)
     
-    # ======================================================================
-    # 6) 차선 이탈 지표 계산
-    # ======================================================================
-    def calculate_departure_metrics(self):
-        """차선 이탈 지표 계산"""
-        if len(self.lane_positions) < 30:  # 최소 1초 데이터 필요
-            return {
-                'sdlp': 0,
-                'departure_count': 0,
-                'status': '데이터 수집 중'
-            }
+    def _average_history(self, history):
+        """
+        히스토리의 이동 평균 계산
         
-        positions = list(self.lane_positions)
+        Args:
+            history: 차선 히스토리 리스트
+            
+        Returns:
+            평균 차선
+        """
+        if len(history) == 0:
+            return None
         
-        # 1. SDLP (Standard Deviation of Lane Position)
-        sdlp = float(np.std(positions))
+        # 모든 좌표의 평균
+        x1_avg = int(np.mean([lane[0][0] for lane in history]))
+        y1_avg = int(np.mean([lane[0][1] for lane in history]))
+        x2_avg = int(np.mean([lane[1][0] for lane in history]))
+        y2_avg = int(np.mean([lane[1][1] for lane in history]))
         
-        # 2. 최근 3초간 이탈 횟수
-        departure_count = sum(1 for p in positions if abs(p) > 0.35)
-        
-        # 3. 좌우 흔들림 패턴 (방향 전환 횟수)
-        direction_changes = 0
-        for i in range(1, len(positions) - 1):
-            if (positions[i-1] < -0.1 and positions[i+1] > 0.1) or \
-               (positions[i-1] > 0.1 and positions[i+1] < -0.1):
-                direction_changes += 1
-        
-        return {
-            'sdlp': sdlp,
-            'departure_count': departure_count,
-            'direction_changes': direction_changes,
-            'weaving_detected': direction_changes >= 5
-        }
+        return [(x1_avg, y1_avg), (x2_avg, y2_avg)]
