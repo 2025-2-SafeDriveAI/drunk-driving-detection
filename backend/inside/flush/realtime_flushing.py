@@ -68,7 +68,7 @@ class FlushingDetector:
         }
 
         # Hybrid redness
-        self.RED_THRESHOLD = 140
+        self.RED_THRESHOLD = 160
         self.decision_history = deque(maxlen=3)
 
     def adjust_gamma(self, image, gamma=2.0):
