@@ -154,10 +154,10 @@ function updateInsideUI(status) {
     riskEl.textContent = "운전자 상태: 정상";
     riskEl.style.color = "green";
   } else if (status.risk_level === "SUSPECT") {
-    riskEl.textContent = "운전자 상태: 음주운전 의심";
+    riskEl.textContent = "운전자 상태: 주의";
     riskEl.style.color = "orange";
   } else if (status.risk_level === "DANGER") {
-    riskEl.textContent = "운전자 상태: 음주운전 위험";
+    riskEl.textContent = "운전자 상태: 위험";
     riskEl.style.color = "red";
   } else {
     riskEl.textContent = "운전자 상태: 확인 중";
