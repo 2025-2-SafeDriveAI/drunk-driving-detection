@@ -4,7 +4,7 @@ FastAPI 메인 서버 - 외부 카메라 API
 """
 
 from fastapi import FastAPI, File, UploadFile, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 import asyncio
@@ -12,8 +12,11 @@ import uuid
 import os
 from pathlib import Path
 
-from video_processor import VideoProcessor
-from job_manager import JobManager
+from backend.outside.video_processor import VideoProcessor
+from backend.outside.job_manager import JobManager
+
+import cv2 
+from backend.inside.main_inside import generate_inside_frames
 
 
 # FastAPI 앱 생성
@@ -33,8 +36,9 @@ app.add_middleware(
 )
 
 # 현재 디렉토리 및 루트 디렉토리 설정
-CURRENT_DIR = Path(__file__).parent  # backend 폴더
-ROOT_DIR = CURRENT_DIR.parent  # SAFEDRIVEAI 폴더
+CURRENT_DIR = Path(__file__).resolve().parent      # backend/outside
+BACKEND_DIR = CURRENT_DIR.parent                   # backend
+ROOT_DIR = BACKEND_DIR.parent                      # DRUNK-DRIVING-DETECTION (프로젝트 루트)
 
 # 폴더 생성 (backend 안에)
 UPLOAD_DIR = CURRENT_DIR / "uploads"
@@ -144,6 +148,31 @@ async def upload_video(video: UploadFile = File(...)):
         "status": "processing",
         "message": "영상 처리가 시작되었습니다."
     }
+
+@app.get("/api/inside/stream")
+def inside_stream():
+    """
+    내부 카메라(운전자 모니터링) 웹캠 스트림 (MJPEG)
+    """
+
+    def frame_generator():
+        for frame in generate_inside_frames(camera_index=0):
+            # BGR -> JPEG 인코딩
+            ret, buf = cv2.imencode(".jpg", frame)
+            if not ret:
+                continue
+            jpg_bytes = buf.tobytes()
+            # MJPEG 스트림 형식
+            yield (
+                b"--frame\r\n"
+                b"Content-Type: image/jpeg\r\n\r\n" + jpg_bytes + b"\r\n"
+            )
+
+    return StreamingResponse(
+        frame_generator(),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+    )
+
 
 
 async def process_video_background(job_id: str, input_path: str, output_path: str):

@@ -7,8 +7,8 @@ import cv2
 import numpy as np
 from collections import deque
 
-from lane_detector import LaneDetector
-from lane_visualizer import LaneVisualizer
+from backend.outside.lane_detector import LaneDetector
+from backend.outside.lane_visualizer import LaneVisualizer
 # from ipm_transformer import IPMTransformer  ← 삭제!
 
 
