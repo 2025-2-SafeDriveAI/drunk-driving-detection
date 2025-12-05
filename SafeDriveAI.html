@@ -1,92 +1,81 @@
 <!DOCTYPE html>
 <html lang="ko">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SafeDriveAI</title>
-    <link rel="stylesheet" href="SafeDriveAI.css" />
-  </head>
-  <body>
+    <link rel="stylesheet" href="SafeDriveAI.css">
+</head>
+<body>
+
     <header class="header">
-      <h1>SafeDriveAI</h1>
-      <p class="subtitle">실시간 음주·졸음 운전 탐지 시스템</p>
+        <h1>SafeDriveAI</h1>
+        <p class="subtitle">실시간 음주·졸음 운전 탐지 시스템</p>
     </header>
 
     <div class="container">
-      <div class="panels">
-        <!-- 왼쪽: 내부 카메라 (졸음 탐지 예비) -->
-        <div class="panel left">
-          <h3>내부 카메라</h3>
-          <div id="webcam-placeholder" class="video-box">
-            <img
-              id="insideCam"
-              src="/api/inside/stream"
-              style="width: 640px; height: 500px"
-            />
-          </div>
-          <div class="driver-card-bottom">
-            <div class="driver-stats">
-              <p class="driver-label">운전자 상태</p>
-              <p>pitch: <span id="pitch">-</span></p>
-              <p>eye closed: <span id="eye_sec">-</span>s</p>
-              <p>blushed: <span id="flushed_val">-</span></p>
+        
+        <div class="panels">
+            
+            <!-- 왼쪽: 내부 카메라 (웹캠) -->
+            <div class="panel left" id="internal-panel">
+                <h3>🎥 내부 카메라</h3>
+                <div id="webcam-container" class="video-box">
+                    <video id="webcam" autoplay playsinline muted></video>
+                </div>
+                <div class="info">
+                    <h4>운전자 상태</h4>
+                    <p id="driver-status">웹캠 연결 중...</p>
+                </div>
             </div>
-            <div class="driver-risk">
-              <span id="risk_text" class="risk-text risk-normal"> 정상 </span>
+            
+            <!-- 오른쪽: 외부 카메라 -->
+            <div class="panel right" id="external-panel">
+                <h3>🚗 외부 카메라</h3>
+                
+                <!-- 업로드 전 -->
+                <div id="upload-area" class="video-box upload-prompt">
+                    <div class="upload-icon">📁</div>
+                    <p>주행 영상 업로드 (.mp4)</p>
+                </div>
+
+                <!-- 처리 중 로딩 -->
+                <div id="loading-area" class="video-box loading" style="display:none;">
+                    <div class="spinner"></div>
+                    <p>분석 중입니다... <span id="progress-text">0%</span></p>
+                </div>
+
+                <!-- 결과 영상 -->
+                <video id="result-video" class="video-box" controls style="display:none;"></video>
+
+                <input type="file" id="video-input" accept="video/mp4" style="display:none;">
+
+                <div class="info" id="external-info">
+                    <h4>차선 이탈 분석</h4>
+                    <p>SDLP: <span id="sdlp">0.000</span>m</p>
+                    <p id="risk-display">
+                        <span id="risk-label">상태:</span> 
+                        <span id="risk-status">대기 중</span>
+                        <span id="risk-score"></span>
+                    </p>
+                </div>
             </div>
-          </div>
+
         </div>
 
-        <!-- 오른쪽: 외부 카메라 (음주 운전 탐지 핵심) -->
-        <div class="panel right">
-          <h3>외부 카메라</h3>
-
-          <!-- 업로드 전 -->
-          <div id="upload-area" class="video-box upload-prompt">
-            <div class="upload-icon">Click to upload video</div>
-            <p>주행 영상 업로드 (.mp4)</p>
-          </div>
-
-          <!-- 처리 중 로딩 -->
-          <div
-            id="loading-area"
-            class="video-box loading"
-            style="display: none"
-          >
-            <div class="spinner"></div>
-            <p>분석 중입니다... <span id="progress-text">0%</span></p>
-          </div>
-
-          <!-- 결과 영상 -->
-          <video
-            id="result-video"
-            class="video-box"
-            controls
-            style="display: none"
-          ></video>
-
-          <input
-            type="file"
-            id="video-input"
-            accept="video/mp4"
-            style="display: none"
-          />
-
-          <div class="info">
-            <h4>차선 이탈 분석</h4>
-            <p>SDLP: <span id="sdlp">0.000</span>m</p>
-            <p>Risk Score: <span id="risk">0</span></p>
-          </div>
+        <!-- 최종 판정 -->
+        <div class="result-box" id="result-box">
+            <h3>🚨 최종 판정 결과</h3>
+            <div id="verdict-area">
+                <div id="verdict-loading" class="verdict-waiting">
+                    <div class="mini-spinner"></div>
+                    <span>분석 대기 중...</span>
+                </div>
+                <p id="verdict" class="status" style="display:none;">정상 주행</p>
+            </div>
         </div>
-      </div>
-
-      <!-- 최종 판정 -->
-      <div class="result-box">
-        <h3>음주 운전 판정 결과</h3>
-        <p id="verdict" class="status normal">정상 주행 중</p>
-      </div>
     </div>
 
     <script src="SafeDriveAI.js"></script>
-  </body>
+</body>
 </html>

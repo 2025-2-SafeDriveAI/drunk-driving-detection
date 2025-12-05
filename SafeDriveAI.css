@@ -1,259 +1,299 @@
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
+/* SafeDriveAI.css - UI 개선 완성 버전 */
+* { margin:0; padding:0; box-sizing:border-box; }
 body {
-  font-family: "Segoe UI", sans-serif;
-  background: linear-gradient(135deg, #627df7 0%, #205bf0 100%);
-  min-height: 100vh;
-  color: #333;
+    font-family: 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg, #000000 0%, #1640aa 100%);
+    min-height: 100vh;
+    color: #333;
 }
 
-/* ---------- 공통 레이아웃 ---------- */
 .header {
-  text-align: center;
-  padding: 30px 20px;
-  color: white;
+    text-align: center;
+    padding: 30px 20px;
+    color: white;
 }
 .header h1 {
-  font-size: 3.5rem;
-  font-weight: 800;
-  margin-bottom: 10px;
+    font-size: 3.5rem;
+    font-weight: 800;
+    margin-bottom: 10px;
 }
 .subtitle {
-  font-size: 1.2rem;
-  opacity: 0.9;
+    font-size: 1.2rem;
+    opacity: 0.9;
 }
 
 .container {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 20px;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 20px;
 }
 
 .panels {
-  display: flex;
-  gap: 30px;
-  margin-bottom: 30px;
+    display: flex;
+    gap: 30px;
+    margin-bottom: 30px;
 }
 
 .panel {
-  flex: 1;
-  background: white;
-  border-radius: 24px;
-  padding: 25px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-  transition: transform 0.3s;
+    flex: 1;
+    background: rgb(244, 244, 244);
+    border-radius: 16px;
+    padding: 25px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    transition: all 0.3s ease;
+    border: 4px solid transparent;
 }
-.panel:hover {
-  transform: translateY(-5px);
-}
+.panel:hover { transform: translateY(-5px); }
+
 .panel h3 {
-  font-size: 1.4rem;
-  margin-bottom: 15px;
-  color: #444;
+    font-size: 1.4rem;
+    margin-bottom: 15px;
+    color: #444;
 }
 
-/* ---------- 공통 비디오 박스 기본 ---------- */
+/* ============================================ */
+/* 외부 카메라 패널 상태별 색상 */
+/* ============================================ */
+.panel.status-normal {
+    border-color: #28a745;
+    background: #d4edda;  /* 전체 연한 초록 */
+}
+
+.panel.status-warning {
+    border-color: #ffc107;
+    background: #fff3cd;  /* 전체 연한 노랑 */
+}
+
+.panel.status-danger {
+    border-color: #dc3545;
+    background: #f8d7da;  /* 전체 연한 빨강 */
+    animation: dangerPulse 1.5s infinite;
+}
+
+@keyframes dangerPulse {
+    0%, 100% { 
+        box-shadow: 0 10px 30px rgba(220, 53, 69, 0.3);
+        border-color: #dc3545;
+    }
+    50% { 
+        box-shadow: 0 10px 50px rgba(220, 53, 69, 0.6);
+        border-color: #ff0000;
+    }
+}
+
+/* ============================================ */
+/* 비디오 박스 */
+/* ============================================ */
 .video-box {
-  width: 100%;
-  border-radius: 20px;
-  overflow: hidden;
-  margin-bottom: 20px;
-  position: relative;
+    width: 100%;
+    height: 320px;
+    background: #000;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 20px;
+    position: relative;
 }
 
-/* 오른쪽 패널(외부 카메라)용 비디오 박스 */
-.panel.right .video-box {
-  height: 320px;
-  background: #000;
-}
-.panel.right .video-box video {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+.video-box video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
 }
 
-/* ---------- 왼쪽 패널(내부 카메라 카드) ---------- */
-
-.panel.left {
-  display: flex;
-  flex-direction: column;
+/* 웹캠 스타일 */
+#webcam {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 12px;
+    transform: scaleX(-1);
 }
 
-/* 상단: 내부 카메라 스트림이 들어가는 큰 카드 영역 */
-.panel.left #webcam-placeholder {
-  background: #d7dde6;
-  height: 380px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 24px;
-  border: 2px solid #c2ccd8;
+#webcam-container {
+    background-color: #1a1a2e;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
 }
 
-#insideCam {
-  object-fit: cover;
-  border-radius: 18px;
-}
-
-/* 하단: 운전자 상태 텍스트 영역 */
-.driver-card-bottom {
-  margin-top: 10px;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 24px;
-}
-
-/* 왼쪽 텍스트 묶음 */
-.driver-stats {
-  font-size: 1.2rem;
-  line-height: 1.7;
-  color: #333;
-}
-
-.driver-label {
-  font-weight: 900;
-  margin-left: 6px;
-  margin-bottom: 6px;
-}
-
-.driver-stats span {
-  font-weight: bold;
-  margin-left: 8px;
-  display: inline-block;
-}
-
-.driver-stats p {
-  font-weight: bold;
-  margin-left: 8px;
-}
-
-/* 오른쪽: 위험도 텍스트 */
-.driver-risk {
-  text-align: right;
-  flex-shrink: 0;
-  margin-right: 8px;
-}
-#risk_text {
-  font-size: 1.6rem;
-  font-weight: 700;
-}
-
-/* 리스크 색상 상태 */
-#risk_text.normal {
-  color: #6c757d;
-}
-#risk_text.suspect {
-  color: #c65f00;
-}
-#risk_text.danger {
-  color: #dc3545;
-}
-
-/* ---------- 업로드 박스 / 로딩 / 외부 분석 ---------- */
-
+/* ============================================ */
+/* 업로드 영역 */
+/* ============================================ */
 .upload-prompt {
-  background: #f8f9fa;
-  border: 3px dashed #aaa;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.3s;
+    background: #f8f9fa;
+    border: 3px dashed #aaa;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s;
 }
 .upload-prompt:hover {
-  background: #e9ecef;
-  border-color: #667eea;
+    background: #e9ecef;
+    border-color: #667eea;
 }
 .upload-icon {
-  font-size: 3rem;
-  margin-bottom: 10px;
+    font-size: 3rem;
+    margin-bottom: 10px;
 }
 .upload-prompt p {
-  color: #666;
-  font-size: 1.1rem;
+    color: #666;
+    font-size: 1.1rem;
 }
 
+/* ============================================ */
+/* 로딩 스피너 */
+/* ============================================ */
 .loading {
-  background: #111;
-  color: white;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+    background: #111;
+    color: white;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
 }
 .spinner {
-  width: 50px;
-  height: 50px;
-  border: 5px solid #333;
-  border-top: 5px solid #667eea;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin-bottom: 20px;
+    width: 50px;
+    height: 50px;
+    border: 5px solid #333;
+    border-top: 5px solid #667eea;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 20px;
 }
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 미니 스피너 (최종 판정용) */
+.mini-spinner {
+    width: 24px;
+    height: 24px;
+    border: 3px solid #ddd;
+    border-top: 3px solid #667eea;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    display: inline-block;
+    margin-right: 10px;
+    vertical-align: middle;
 }
 
+/* ============================================ */
+/* 정보 박스 */
+/* ============================================ */
 .info {
-  background: #f8f9fa;
-  padding: 15px;
-  border-radius: 10px;
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 10px;
 }
-.info h4 {
-  margin-bottom: 10px;
-  color: #555;
-}
-.info p {
-  margin: 8px 0;
-  font-size: 1.1rem;
-}
-.info span {
-  font-weight: bold;
-  color: #667eea;
+.info h4 { margin-bottom: 10px; color: #555; }
+.info p { margin: 8px 0; font-size: 1.1rem; }
+.info span { font-weight: bold; color: #667eea; }
+
+/* Risk 상태 표시 */
+#risk-display {
+    font-size: 1.2rem;
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #eee;
 }
 
-/* ---------- 최종 판정 ---------- */
+#risk-status {
+    font-weight: bold;
+    font-size: 1.1rem;
+}
 
+#risk-status.normal { color: #28a745; }
+#risk-status.warning { color: #e6a700; }
+#risk-status.danger { color: #dc3545; }
+
+#risk-score {
+    font-size: 0.9rem;
+    color: #666;
+    margin-left: 5px;
+}
+
+/* ============================================ */
+/* 최종 판정 박스 */
+/* ============================================ */
 .result-box {
-  background: white;
-  padding: 30px;
-  border-radius: 16px;
-  text-align: center;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    background: white;
+    padding: 30px;
+    border-radius: 16px;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    transition: all 0.3s ease;
+    border: 4px solid transparent;
 }
+
+.result-box.status-normal {
+    border-color: #28a745;
+    background: linear-gradient(to bottom, #d4edda 0%, #ffffff 50%);
+}
+
+.result-box.status-warning {
+    border-color: #ffc107;
+    background: linear-gradient(to bottom, #fff3cd 0%, #ffffff 50%);
+}
+
+.result-box.status-danger {
+    border-color: #dc3545;
+    background: linear-gradient(to bottom, #f8d7da 0%, #ffffff 50%);
+    animation: dangerPulse 1.5s infinite;
+}
+
 .result-box h3 {
-  font-size: 1.8rem;
-  margin-bottom: 15px;
-  color: #444;
+    font-size: 1.8rem;
+    margin-bottom: 15px;
+    color: #444;
 }
+
+/* 판정 대기 중 */
+.verdict-waiting {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    color: #666;
+    padding: 10px;
+}
+
+/* 판정 결과 */
 #verdict {
-  font-size: 2rem;
-  font-weight: bold;
+    font-size: 2.5rem;
+    font-weight: bold;
+    padding: 10px 20px;
+    border-radius: 12px;
 }
-.normal {
-  color: #28a745;
+
+.status.normal { 
+    color: #28a745; 
+    background: rgba(40, 167, 69, 0.1);
 }
-.warning {
-  color: #ffc107;
+.status.warning { 
+    color: #e6a700; 
+    background: rgba(255, 193, 7, 0.1);
 }
-.danger {
-  color: #dc3545;
-  animation: pulse 2s infinite;
+.status.danger { 
+    color: #dc3545; 
+    background: rgba(220, 53, 69, 0.1);
+    animation: textPulse 1s infinite;
 }
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.7;
-  }
+
+@keyframes textPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+}
+
+/* ============================================ */
+/* 반응형 */
+/* ============================================ */
+@media (max-width: 900px) {
+    .panels {
+        flex-direction: column;
+    }
+    .header h1 {
+        font-size: 2.5rem;
+    }
 }

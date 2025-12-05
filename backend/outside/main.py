@@ -1,10 +1,10 @@
 """
 main.py
-FastAPI 메인 서버 - 외부 카메라 API
+FastAPI 메인 서버 - 외부 카메라 API (JS 최종 버전 호환)
 """
 
 from fastapi import FastAPI, File, UploadFile, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 import asyncio
@@ -12,12 +12,11 @@ import uuid
 import os
 from pathlib import Path
 
-from backend.outside.video_processor import VideoProcessor
-from backend.outside.job_manager import JobManager
-
-import cv2 
-from backend.inside.main_inside import generate_inside_frames, INSIDE_STATE, request_recalibration
-
+# ---------------------------------------------------------
+# 사용자 모듈 임포트
+# ---------------------------------------------------------
+from lane_agent import LaneAgentCULane
+# from config import * # 필요시 config 변수 사용
 
 # FastAPI 앱 생성
 app = FastAPI(
@@ -36,275 +35,234 @@ app.add_middleware(
 )
 
 # 현재 디렉토리 및 루트 디렉토리 설정
-CURRENT_DIR = Path(__file__).resolve().parent      # backend/outside
-BACKEND_DIR = CURRENT_DIR.parent                   # backend
-ROOT_DIR = BACKEND_DIR.parent                      # DRUNK-DRIVING-DETECTION (프로젝트 루트)
+CURRENT_DIR = Path(__file__).parent 
+ROOT_DIR = CURRENT_DIR.parent.parent
 
-# 폴더 생성 (backend 안에)
+# 폴더 생성
 UPLOAD_DIR = CURRENT_DIR / "uploads"
 OUTPUT_DIR = CURRENT_DIR / "outputs"
+MODELS_DIR = CURRENT_DIR / "log" # 모델 파일 폴더 (가정)
 UPLOAD_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
+MODELS_DIR.mkdir(exist_ok=True)
 
-# 정적 파일 서빙 (outputs 폴더)
+# 정적 파일 서빙
 app.mount("/outputs", StaticFiles(directory=str(OUTPUT_DIR)), name="outputs")
 
+# ---------------------------------------------------------
+# 전역 변수 및 에이전트 초기화
+# ---------------------------------------------------------
+# 작업 상태를 저장할 인메모리 딕셔너리 (DB 대용)
+jobs = {}
 
-# Job Manager 인스턴스
-job_manager = JobManager()
+# LaneAgent 초기화 (모델 로드)
+# 주의: 'culane_18.pth' 파일이 models 폴더나 지정된 경로에 있어야 합니다.
+MODEL_PATH = str(MODELS_DIR / "culane_18.pth") 
 
+# 모델 파일이 없으면 경고 출력 (실행은 되지만 추론 불가)
+if not os.path.exists(MODEL_PATH):
+    print(f"⚠️ 경고: 모델 파일을 찾을 수 없습니다: {MODEL_PATH}")
+    print("   -> config.py나 main.py에서 모델 경로를 확인하세요.")
+    # 임시 경로로 설정하거나 예외 처리 필요
+    agent = None
+else:
+    print(f"✅ 모델 로드 중... ({MODEL_PATH})")
+    try:
+        agent = LaneAgentCULane(model_path=MODEL_PATH, model_type='18')
+    except Exception as e:
+        print(f"❌ 모델 초기화 실패: {e}")
+        agent = None
+
+
+# ---------------------------------------------------------
+# API 엔드포인트
+# ---------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
 def root():
     """루트 엔드포인트 - HTML 파일 서빙"""
-    html_path = ROOT_DIR / "SafeDriveAI.html"  # 상위 폴더에서 찾기
+    html_path = ROOT_DIR / "SafeDriveAI.html"
     if html_path.exists():
         return html_path.read_text(encoding='utf-8')
-    return """
-    <html>
-        <body>
-            <h1>SafeDriveAI API Server</h1>
-            <p>❌ SafeDriveAI.html 파일을 찾을 수 없습니다.</p>
-            <p>현재 경로: {}</p>
-        </body>
-    </html>
-    """.format(html_path)
-
+    return f"<html><body><h1>SafeDriveAI</h1><p>HTML not found at {html_path}</p></body></html>"
 
 @app.get("/SafeDriveAI.html", response_class=HTMLResponse)
 def get_html():
-    """HTML 파일 반환"""
     html_path = ROOT_DIR / "SafeDriveAI.html"
     if not html_path.exists():
-        raise HTTPException(status_code=404, detail=f"HTML 파일을 찾을 수 없습니다: {html_path}")
+        raise HTTPException(status_code=404, detail="HTML file not found")
     return html_path.read_text(encoding='utf-8')
-
 
 @app.get("/SafeDriveAI.css")
 def get_css():
-    """CSS 파일 반환"""
     css_path = ROOT_DIR / "SafeDriveAI.css"
     if not css_path.exists():
-        raise HTTPException(status_code=404, detail=f"CSS 파일을 찾을 수 없습니다: {css_path}")
+        raise HTTPException(status_code=404, detail="CSS file not found")
     return FileResponse(css_path, media_type="text/css")
-
 
 @app.get("/SafeDriveAI.js")
 def get_js():
-    """JS 파일 반환"""
     js_path = ROOT_DIR / "SafeDriveAI.js"
     if not js_path.exists():
-        raise HTTPException(status_code=404, detail=f"JS 파일을 찾을 수 없습니다: {js_path}")
+        raise HTTPException(status_code=404, detail="JS file not found")
     return FileResponse(js_path, media_type="application/javascript")
-
 
 @app.get("/health")
 def health_check():
-    """헬스 체크"""
-    return {"status": "healthy"}
+    return {"status": "healthy", "model_loaded": agent is not None}
 
 
 @app.post("/api/external/upload")
 async def upload_video(video: UploadFile = File(...)):
-    """
-    외부 카메라 영상 업로드
+    """영상 업로드 및 분석 요청"""
     
-    Args:
-        video: 업로드할 영상 파일 (.mp4)
-        
-    Returns:
-        job_id: 작업 ID
-    """
-    # 파일 검증
+    if agent is None:
+        raise HTTPException(status_code=500, detail="AI 모델이 로드되지 않았습니다. 서버 로그를 확인하세요.")
+
     if not video.filename.endswith(('.mp4', '.avi', '.mov')):
-        raise HTTPException(
-            status_code=400,
-            detail="지원하지 않는 파일 형식입니다. (.mp4, .avi, .mov만 가능)"
-        )
+        raise HTTPException(status_code=400, detail="지원하지 않는 파일 형식입니다.")
     
-    # Job ID 생성
     job_id = str(uuid.uuid4())
     
-    # 파일 저장
     upload_path = UPLOAD_DIR / f"{job_id}_{video.filename}"
     output_filename = f"{job_id}_processed.mp4"
     output_path = OUTPUT_DIR / output_filename
     
-    # 파일 쓰기
+    # 파일 저장
     with open(upload_path, "wb") as f:
         content = await video.read()
         f.write(content)
     
-    # Job 등록
-    job_manager.create_job(job_id, str(output_path))
+    # jobs 딕셔너리에 초기 상태 등록
+    jobs[job_id] = {
+        'status': 'queued',
+        'progress': 0,
+        'current_data': {'sdlp': 0.0, 'risk': 0},
+        'result': None,
+        'output_path': str(output_path), # 다운로드용 경로 저장
+        'error': None
+    }
     
     # 백그라운드 처리 시작
     asyncio.create_task(
-        process_video_background(job_id, str(upload_path), str(output_path))
+        run_analysis(job_id, str(upload_path), str(output_path))
     )
     
     return {
         "job_id": job_id,
         "status": "processing",
-        "message": "영상 처리가 시작되었습니다."
+        "message": "영상 분석이 시작되었습니다."
     }
 
-@app.get("/api/inside/stream")
-def inside_stream():
-    """
-    내부 카메라(운전자 모니터링) 웹캠 스트림 (MJPEG)
-    """
-    def frame_generator():
-        for frame in generate_inside_frames(camera_index=0):
-            ret, buf = cv2.imencode(".jpg", frame)
-            if not ret:
-                continue
-            jpg_bytes = buf.tobytes()
-            yield (
-                b"--frame\r\n"
-                b"Content-Type: image/jpeg\r\n\r\n" + jpg_bytes + b"\r\n"
-            )
-
-    return StreamingResponse(
-        frame_generator(),
-        media_type="multipart/x-mixed-replace; boundary=frame",
-    )
-
-
-@app.get("/api/inside/status")
-def inside_status():
-    """
-    내부 카메라 상태(피치, 눈 감김 시간, 홍조, 위험도) 조회
-    JS에서 폴링해서 카드에 표시하는 용도
-    """
-    return INSIDE_STATE
-
-@app.post("/api/inside/recalibrate")
-def inside_recalibrate():
-    """
-    내부 카메라 영점 재조절 (키보드 C 누르면 호출)
-    """
-    request_recalibration()
-    return {"status": "ok"}
-
-
-async def process_video_background(job_id: str, input_path: str, output_path: str):
-    """
-    백그라운드 영상 처리
-    
-    Args:
-        job_id: 작업 ID
-        input_path: 입력 영상 경로
-        output_path: 출력 영상 경로
-    """
+async def run_analysis(job_id: str, input_path: str, output_path: str):
+    """LaneAgent를 사용한 백그라운드 처리 래퍼"""
     try:
-        processor = VideoProcessor()
-        
-        # 진행률 콜백
-        def progress_callback(percent, sdlp):
-            job_manager.update_progress(job_id, percent, sdlp)
-        
-        # 영상 처리 (동기 함수를 비동기로 실행)
-        result = await asyncio.to_thread(
-            processor.process_video,
-            input_path,
-            output_path,
-            progress_callback
+        # 동기 함수인 process_video를 비동기 스레드에서 실행
+        # lane_agent.py는 status_dict(여기서는 jobs)를 직접 업데이트함
+        await asyncio.to_thread(
+            agent.process_video, 
+            input_path, 
+            output_path, 
+            job_id, 
+            jobs
         )
-        
-        # 완료
-        job_manager.complete_job(job_id, result)
-        
     except Exception as e:
-        print(f"❌ 영상 처리 실패: {str(e)}")
+        print(f"❌ 작업 {job_id} 처리 중 오류: {e}")
         import traceback
         traceback.print_exc()
-        job_manager.fail_job(job_id, str(e))
+        jobs[job_id]['status'] = 'error'
+        jobs[job_id]['error'] = str(e)
 
 
 @app.get("/api/external/status/{job_id}")
 def get_status(job_id: str):
-    """
-    작업 상태 조회
-    
-    Args:
-        job_id: 작업 ID
-        
-    Returns:
-        작업 상태 정보
-    """
-    job = job_manager.get_job(job_id)
-    
-    if not job:
+    """LaneAgent 결과를 JS 클라이언트가 원하는 최상위 포맷으로 변환하여 상태 조회"""
+    if job_id not in jobs:
         raise HTTPException(status_code=404, detail="작업을 찾을 수 없습니다.")
     
-    # 응답 데이터 구성
+    job = jobs[job_id]
+    
+    # 기본 응답 구조 설정
     response = {
-        "job_id": job.job_id,
-        "status": job.status,
-        "progress": job.progress,
-        "sdlp": round(job.sdlp, 3),
-        "risk_score": job.risk_score,
-        "done": job.status == 'completed',
-        "error": job.error
+        "job_id": job_id,
+        "status": job['status'],
+        "progress": job.get('progress', 0),
+        "sdlp": 0.0,
+        "risk_score": 0,
+        "done": job['status'] == 'complete',
+        "error": job.get('error'),
+        "result_video_url": None # JS가 이 키를 최상위에서 찾도록 초기화
     }
     
-    # 완료 시 영상 URL 추가
-    if job.status == 'completed' and job.output_path:
-        filename = os.path.basename(job.output_path)
-        response["result_video_url"] = f"/outputs/{filename}"
+    # 진행 중 데이터 매핑 (JS의 pollStatus 함수가 실시간으로 사용)
+    if 'current_data' in job and job['current_data']:
+        response['sdlp'] = round(job['current_data'].get('sdlp', 0.0), 3)
+        # lane_agent의 risk: 0(정상), 1(불안정), 2(이탈)
+        risk_level = job['current_data'].get('risk', 0)
+        response['risk_score'] = risk_level * 40 # 0->0, 1->40, 2->80
+    
+    # 완료 시 결과 데이터 매핑 (JS의 showResult 함수가 최종적으로 사용)
+    if job['status'] == 'complete' and job.get('result'):
+        result = job['result']
+        final_status = result.get('final_status', {})
         
-        # 판정 결과
-        if job.risk_score < 30:
-            response["verdict"] = "정상 주행"
-            response["alert"] = False
-        elif job.risk_score < 70:
-            response["verdict"] = "음주 의심"
-            response["alert"] = True
-            response["message"] = "음주운전이 의심됩니다."
-        else:
+        # LaneAgent가 저장한 video_url을 최상위 키로 옮김
+        response["result_video_url"] = result.get('video_url')
+        
+        # LaneAgent의 'color_class'를 기준으로 프론트엔드 메시지 결정
+        color_class = final_status.get('color_class', 'green')
+        
+        if color_class == 'red':
             response["verdict"] = "음주 위험"
             response["alert"] = True
-            response["message"] = "음주운전 위험! 즉시 정차하세요."
-    
+            response["message"] = "음주운전 위험 수준입니다! (SDLP/S자 주행 과다)"
+            response["risk_score"] = 90
+        elif color_class == 'yellow':
+            response["verdict"] = "음주 의심"
+            response["alert"] = True
+            response["message"] = "음주운전이 의심됩니다. (주의 운전 필요)"
+            response["risk_score"] = 60
+        else:
+            response["verdict"] = "정상 주행"
+            response["alert"] = False
+            response["message"] = "정상적인 주행 패턴입니다."
+            response["risk_score"] = 10
+            
+        # 상세 데이터 추가 (선택)
+        response["detail"] = {
+            "departures": result.get('lane_departures', 0),
+            "unstable_count": result.get('unstable_driving_count', 0),
+            "avg_sdlp": round(final_status.get('avg_sdlp', 0), 3)
+        }
+
     return response
 
 
 @app.get("/api/external/download/{job_id}")
 def download_video(job_id: str):
-    """
-    처리된 영상 다운로드
+    if job_id not in jobs:
+        raise HTTPException(status_code=404, detail="작업을 찾을 수 없습니다.")
     
-    Args:
-        job_id: 작업 ID
+    job = jobs[job_id]
+    if job['status'] != 'complete':
+        raise HTTPException(status_code=400, detail="작업이 완료되지 않았습니다.")
         
-    Returns:
-        영상 파일
-    """
-    job = job_manager.get_job(job_id)
-    
-    if not job or job.status != 'completed':
-        raise HTTPException(status_code=404, detail="완료된 작업이 아닙니다.")
-    
-    if not os.path.exists(job.output_path):
+    output_path = job.get('output_path')
+    if not output_path or not os.path.exists(output_path):
         raise HTTPException(status_code=404, detail="파일을 찾을 수 없습니다.")
     
-    filename = os.path.basename(job.output_path)
-    
+    filename = os.path.basename(output_path)
     return FileResponse(
-        path=job.output_path,
+        path=output_path,
         media_type="video/mp4",
         filename=f"processed_{filename}"
     )
 
-
-# 서버 실행 (127.0.0.1로 변경!)
 if __name__ == "__main__":
     import uvicorn
     print("=" * 60)
-    print("🚀 SafeDriveAI 서버 시작!")
-    print("📍 접속 주소: http://127.0.0.1:8000")
-    print("📁 HTML 경로:", ROOT_DIR / "SafeDriveAI.html")
-    print("📁 Backend 경로:", CURRENT_DIR)
+    print("🚀 SafeDriveAI (LaneAgent ver) 서버 시작!")
+    print("📍 접속: http://127.0.0.1:8000")
+    print(f"🤖 모델 경로 확인 필요: {MODEL_PATH}")
     print("=" * 60)
     uvicorn.run(app, host="127.0.0.1", port=8000)

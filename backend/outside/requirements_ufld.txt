@@ -1,0 +1,22 @@
+opencv-python
+tqdm
+tensorboard
+addict
+scikit-learn
+pathspec
+protobuf
+
+# 실행
+flask 
+flask-cors 
+opencv-python 
+numpy 
+torch 
+torchvision 
+Pillow 
+scipy 
+uuid
+
+# pip install protobuf
+# pip install --upgrade tensorboard       
+# pip install --upgrade google-api-core   
