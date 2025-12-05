@@ -12,7 +12,7 @@ class Camera:
     - 사용이 끝나면 release()로 카메라 자원을 해제한다.
     """
 
-    def __init__(self, index: int = 0, width: int | None = None, height: int | None = None):
+    def __init__(self, index: int = 1, width: int | None = None, height: int | None = None):
         self.index = index
         self.cap = cv2.VideoCapture(index)
 
