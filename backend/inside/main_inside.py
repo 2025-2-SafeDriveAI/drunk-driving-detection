@@ -207,9 +207,9 @@ def generate_inside_frames(camera_index: int = 0):
 
             if generate_inside_frames.is_stable and \
                generate_inside_frames.stable_start is not None:
-                is_drop_3s = (t - generate_inside_frames.stable_start) >= REQUIRED_DROP_TIME
+                is_drop = (t - generate_inside_frames.stable_start) >= REQUIRED_DROP_TIME
             else:
-                is_drop_3s = False
+                is_drop = False
 
             # ----- RiskAnalyzer -----
             risk_analyzer.update(
@@ -265,9 +265,9 @@ def generate_inside_frames(camera_index: int = 0):
             # ==========================
             # eye_closed = 눈 2초 이상 감김
             # flushed    = 홍조 (Boolean)
-            # is_drop_3s = 고개 떨어진 상태 2초 이상
+            # is_drop = 고개 떨어진 상태 2초 이상
 
-            if is_drop_3s:
+            if is_drop:
                 final_risk = "DANGER"   # 음주 위험
             elif eye_closed and flushed:
                 final_risk = "DANGER"
