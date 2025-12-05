@@ -15,8 +15,8 @@ from geometry_utils import HomographyTransformer
 from safety_analyzer import SafetyAnalyzer 
 from config import * # 시각화 상수 (추가)
 BEV_PATH_WIDTH_PX = 300 # BEV 공간에서 경로 영역의 폭 (픽셀 단위)
-PATH_COLOR_PURPLE = (102, 000, 102) # RGB : 보라색
-PATH_ALPHA = 0.8 # 투명도
+PATH_COLOR_PURPLE = (151, 0, 151) # RGB : 보라색
+PATH_ALPHA = 1.0 # 투명도
 
 # ---------------------------------------------------------
 # LaneAgent 클래스 정의
@@ -39,8 +39,8 @@ class LaneAgentCULane:
         self.BEV_LANE_WIDTH_PX = BEV_LANE_WIDTH_PX
         self.BEV_SCALE_FACTOR_PPM = 0.0 
         
-        # 궤적 기록 (최근 100프레임 -> 50프레임으로 수정)
-        self.path_history_bev_x = deque(maxlen=50) # <--- 수정됨
+        # 궤적 기록 (최근 100프레임 -> 70프레임으로 수정)
+        self.path_history_bev_x = deque(maxlen=70) # <--- 수정됨
         
         # LDW/BEV 로직에 필요한 상수 복사
         self.LANE_WIDTH_M = LANE_WIDTH_M
@@ -69,8 +69,8 @@ class LaneAgentCULane:
         cv2.fillPoly(mask, [polygon_pts], color=mask_color)
         return cv2.addWeighted(overlay, 1.0, mask, mask_alpha, 0)
     
-    # -----------------------------------------------------
-    # ⭐ [핵심 수정] 도로 위 경로 시각화 (보라색 영역 추가)
+# -----------------------------------------------------
+    # ⭐ [핵심 수정] 도로 위 경로 시각화 (사다리꼴 구현)
     # -----------------------------------------------------
     def _draw_custom_path_on_road(self, overlay, center_lane_x, width, height):
         if not self.bev_initialized or self.Minv is None: return overlay
@@ -96,19 +96,28 @@ class LaneAgentCULane:
 
         # Y 좌표를 배열로 생성 (경로 길이 기반)
         path_len = len(x_coords)
-        y_coords = np.arange(path_len, dtype=np.float32) * (400 / len(self.path_history_bev_x)) # 큐 길이에 맞춰 Y 간격 조정
+        y_coords = np.arange(path_len, dtype=np.float32) * (400 / len(self.path_history_bev_x))
 
-        half_width = BEV_PATH_WIDTH_PX / 2 # 보라색 영역 폭의 절반
+        
+        # ====== 사다리꼴 모양을 위한 폭 오프셋 계산 ======
+        distance_ratio = y_coords / np.max(y_coords) if np.max(y_coords) > 0 else 0
+        
+        MAX_HALF_WIDTH = BEV_PATH_WIDTH_PX / 2 # 가까운 곳 최대 폭 (150 px)
+        MIN_HALF_WIDTH = 50 # 먼 곳 최소 폭 (50 px, 이 값을 조정하여 사다리꼴 모양을 바꿀 수 있습니다)
+        
+        # Y좌표(거리)에 비례하여 폭 오프셋 계산 (멀수록 좁고 가까울수록 넓음)
+        half_width_offsets = MIN_HALF_WIDTH + (MAX_HALF_WIDTH - MIN_HALF_WIDTH) * distance_ratio
+        # ===============================================
+
         
         # 4-1. 중심점 BEV 좌표 (N, 2)
         bev_points_center = np.stack([x_coords, y_coords], axis=1) 
         
         # 4-2. 좌/우 경로점 BEV 좌표 (N, 2)
-        path_left_bev = np.stack([x_coords - half_width, y_coords], axis=1)
-        path_right_bev = np.stack([x_coords + half_width, y_coords], axis=1)
+        path_left_bev = np.stack([x_coords - half_width_offsets, y_coords], axis=1)
+        path_right_bev = np.stack([x_coords + half_width_offsets, y_coords], axis=1)
             
         # 5. 역변환 (BEV -> 화면 좌표)
-        # N, 1, 2 형태로 reshape 후, Minv 행렬로 역변환
         road_points_center = cv2.perspectiveTransform(bev_points_center.reshape(-1, 1, 2), self.Minv).astype(np.int32)
         road_points_left = cv2.perspectiveTransform(path_left_bev.reshape(-1, 1, 2), self.Minv)
         road_points_right = cv2.perspectiveTransform(path_right_bev.reshape(-1, 1, 2), self.Minv)
@@ -118,30 +127,22 @@ class LaneAgentCULane:
         if road_points_center.size > 0:
             
             # --- 보라색 영역 그리기 ---
-            
-            # 1) 폴리곤 외곽선 결합: (Left points) + (Reversed Right points)
             polygon_pts = np.concatenate((road_points_left, road_points_right[::-1]), axis=0)
             
-            # 2) 반투명 마스크 생성 및 채우기
             path_mask = np.zeros_like(overlay)
             cv2.fillPoly(path_mask, [polygon_pts.astype(np.int32)], color=PATH_COLOR_PURPLE)
             
-            # 3) 원본 오버레이에 마스크 적용 (투명하게 합성)
             overlay = cv2.addWeighted(overlay, 1.0, path_mask, PATH_ALPHA, 0)
             
             # --- 빨간색 중심선 및 노란색 점 그리기 ---
-            
-            # 빨간색 경로 (중심선)
             cv2.polylines(overlay, [road_points_center], False, (0, 0, 255), 10) 
 
-            # 노란색 점 (Head)
-            # road_points_center는 (N, 1, 2) 형태이므로, [0][0]을 사용하여 (x, y) 튜플을 얻습니다.
             head_pt = road_points_center[0][0] 
             cv2.circle(overlay, tuple(head_pt), 12, (0, 255, 255), -1)
             cv2.circle(overlay, tuple(head_pt), 13, (0, 0, 0), 2)
 
         return overlay
-    
+        
     # -----------------------------------------------------
     # 메인 비디오 처리 루프
     # -----------------------------------------------------
