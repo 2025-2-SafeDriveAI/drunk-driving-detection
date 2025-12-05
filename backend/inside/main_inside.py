@@ -11,6 +11,13 @@ from backend.inside.eye_tracking.eye_tracking import EyeClosureDetector
 
 
 DISPLAY_ALPHA = 0.1
+INSIDE_STATE = {
+    "pitch": 0.0,
+    "eye_closed_sec": 0.0,
+    "flushed_value": 0.0,
+    "risk_level": "NORMAL",
+}
+
 
 
 # ========== NEW PITCH (EYE→CHIN vertical difference) ==========
@@ -76,6 +83,7 @@ def generate_inside_frames(camera_index: int = 0):
     """
     FastAPI에서 사용할 웹캠 프레임 제너레이터.
     처리된 frame (BGR)을 계속 yield 해준다.
+    오버레이(텍스트, 선 등)는 전혀 그리지 않는다.
     """
 
     camera = Camera(index=camera_index)
@@ -109,7 +117,6 @@ def generate_inside_frames(camera_index: int = 0):
     last_risk_level = "NORMAL"
 
     t0 = time.time()
-    window_name = "Driver Monitor (Inside)"
 
     try:
         while True:
@@ -120,32 +127,30 @@ def generate_inside_frames(camera_index: int = 0):
 
             frame = frame_info.frame
             t = time.time() - t0
-            h, w = frame.shape[:2]
 
             face_res = face_mesh.process(frame)
 
             if face_res is None:
-                cv2.putText(frame, "No face detected", (20, 40),
-                            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-                cv2.putText(frame, "Press 'q' to quit", (20, h - 40),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-                # 웹 스트림에서도 그냥 이 프레임을 보냄
+                # 얼굴이 없는 경우에도 프레임은 그대로 스트림으로 보냄
                 yield frame
                 continue
 
+            # ----- 각도 계산 -----
             pitch_deg = compute_pitch(face_res)
             yaw_deg, roll_deg = compute_yaw_roll(face_res)
 
+            # ----- 초기 캘리브레이션 -----
             if zero_pitch is None:
                 zero_pitch = pitch_deg
                 zero_yaw = yaw_deg
                 zero_roll = roll_deg
                 print("[Init calib] pitch=%.2f yaw=%.2f" % (zero_pitch, zero_yaw))
 
-            pitch_rel = zero_pitch - pitch_deg
+            pitch_rel = zero_pitch - pitch_deg   # head down (+)
             yaw_rel = yaw_deg - zero_yaw
             roll_rel = roll_deg - zero_roll
 
+            # ----- 속도 계산 -----
             if last_t is None:
                 vel_pitch = 0.0
                 vel_yaw = 0.0
@@ -158,9 +163,11 @@ def generate_inside_frames(camera_index: int = 0):
             last_pitch = pitch_rel
             last_yaw = yaw_rel
 
+            # ----- 드롭 탐지 -----
             drop_event, drop_val, ema_p, base_p, drop_state = \
                 drop_detector.update(pitch_rel, t)
 
+            # ----- 위험도 분석 -----
             risk_analyzer.update(
                 t=t,
                 pitch_rel=pitch_rel,
@@ -171,14 +178,15 @@ def generate_inside_frames(camera_index: int = 0):
                 drop_event=drop_event
             )
             risk_level, feats = risk_analyzer.evaluate(t)
-
             if risk_level is not None:
                 last_risk_level = risk_level
 
-            eye_result = eye_detector.update(t, frame, face_res)
+            # ----- 눈 감김 분석 -----
+            eye_result = eye_detector.update(t, face_res)
             if eye_result["drowsy"] and last_risk_level != "WARNING":
                 last_risk_level = "WARNING"
 
+            # ----- 스무딩 (나중에 상태 API에서 쓸 수 있음) -----
             if disp_pitch is None:
                 disp_pitch = pitch_rel
                 disp_yaw = yaw_rel
@@ -188,23 +196,27 @@ def generate_inside_frames(camera_index: int = 0):
                 disp_yaw   = (1 - DISPLAY_ALPHA) * disp_yaw   + DISPLAY_ALPHA * yaw_rel
                 disp_drop  = (1 - DISPLAY_ALPHA) * disp_drop  + DISPLAY_ALPHA * drop_val
 
-            cv2.putText(frame, f"Pitch: {disp_pitch:5.1f} deg", (20, 40),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
-            cv2.putText(frame, f"Yaw:   {disp_yaw:5.1f} deg", (20, 70),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 2)
-            cv2.putText(frame, f"State: {drop_state}", (20, 100),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 0), 2)
-            cv2.putText(frame, f"Drop:  {disp_drop:4.1f}", (20, 130),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 0, 255), 2)
+            # 🔹 내부 상태 전역 변수 업데이트 (status API에서 사용)
+            # 졸음/홍조/고개 떨어짐 룰은 나중에 더 정교하게 바꿀 수 있음
+            eye_closed = eye_result["drowsy"]           # 2초 이상 감김
+            flushed = False                             # 아직 홍조 탐지 없으니 일단 False
+            head_drop = drop_event                      # 간단히 drop_event 사용
 
-            if last_risk_level in ("CAUTION", "WARNING"):
-                color = (0, 255, 255) if last_risk_level == "CAUTION" else (0, 0, 255)
-                cv2.putText(frame, f"RISK: {last_risk_level}", (20, 170),
-                            cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 3)
+            if head_drop:
+                risk_level = "DANGER"
+            elif eye_closed and flushed:
+                risk_level = "DANGER"
+            elif eye_closed or flushed:
+                risk_level = "SUSPECT"
+            else:
+                risk_level = "NORMAL"
 
-            # 여기서는 'c' 키를 받을 수 없으니, 웹 스트림에서는 재칼리브는 나중에 API로 빼도 됨
+            INSIDE_STATE["pitch"] = float(disp_pitch)
+            INSIDE_STATE["eye_closed_sec"] = float(eye_result["closed_duration"])
+            INSIDE_STATE["flushed_value"] = 1.0 if flushed else 0.0
+            INSIDE_STATE["risk_level"] = risk_level
 
-            # 최종 프레임 반환 (BGR)
+            # 최종 프레임 반환
             yield frame
 
     finally:

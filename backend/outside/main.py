@@ -16,7 +16,7 @@ from backend.outside.video_processor import VideoProcessor
 from backend.outside.job_manager import JobManager
 
 import cv2 
-from backend.inside.main_inside import generate_inside_frames
+from backend.inside.main_inside import generate_inside_frames, INSIDE_STATE
 
 
 # FastAPI 앱 생성
@@ -154,15 +154,12 @@ def inside_stream():
     """
     내부 카메라(운전자 모니터링) 웹캠 스트림 (MJPEG)
     """
-
     def frame_generator():
         for frame in generate_inside_frames(camera_index=0):
-            # BGR -> JPEG 인코딩
             ret, buf = cv2.imencode(".jpg", frame)
             if not ret:
                 continue
             jpg_bytes = buf.tobytes()
-            # MJPEG 스트림 형식
             yield (
                 b"--frame\r\n"
                 b"Content-Type: image/jpeg\r\n\r\n" + jpg_bytes + b"\r\n"
@@ -172,6 +169,16 @@ def inside_stream():
         frame_generator(),
         media_type="multipart/x-mixed-replace; boundary=frame",
     )
+
+
+@app.get("/api/inside/status")
+def inside_status():
+    """
+    내부 카메라 상태(피치, 눈 감김 시간, 홍조, 위험도) 조회
+    JS에서 폴링해서 카드에 표시하는 용도
+    """
+    return INSIDE_STATE
+
 
 
 

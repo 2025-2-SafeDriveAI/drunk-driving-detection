@@ -39,30 +39,11 @@ def eye_aspect_ratio(landmarks: np.ndarray, indices: list[int]) -> float:
     ear = (vert1 + vert2) / (2.0 * horiz)
     return float(ear)
 
-
 class EyeClosureDetector:
     """
     EAR(Eye Aspect Ratio)을 이용해서 눈 감김 / 졸림 상태를 감지하는 클래스.
-
-    사용:
-      detector = EyeClosureDetector()
-      result = detector.update(t, frame, face_res)
-
-      * t:   main 루프에서 사용하는 시간 (sec, float)
-      * frame: BGR 이미지 (in-place로 텍스트 오버레이 가능)
-      * face_res: FaceMeshResult (core.types.FaceMeshResult)
-
-      result dict 예시:
-      {
-        "eye_closed": True/False,
-        "drowsy": True/False,           # 일정 시간 이상 감았는지
-        "ear_avg": 0.21,
-        "ear_right": 0.20,
-        "ear_left": 0.22,
-        "closed_duration": 1.35,
-      }
+    화면 그리기는 하지 않고, 상태 값만 반환한다.
     """
-
     def __init__(
         self,
         ear_threshold: float = 0.23,       # EAR 이 이 값 아래면 "감음"으로 판단
@@ -73,10 +54,9 @@ class EyeClosureDetector:
 
         self.closed_start: float | None = None
 
-    def update(self, t: float, frame: np.ndarray, face_res) -> dict:
+    def update(self, t: float, face_res) -> dict:
         """
         t: 현재 시각 (main_inside에서 사용하는 t와 동일 단위)
-        frame: BGR 프레임 (여기에 텍스트 오버레이)
         face_res: FaceMeshResult (core.types.FaceMeshResult)
         """
         landmarks = face_res.landmarks  # (N,3)
@@ -100,49 +80,6 @@ class EyeClosureDetector:
 
         # 졸림 상태: 일정 시간 이상 감고 있는 경우
         is_drowsy = closed_duration >= self.closed_threshold_sec
-
-        # ===== 화면 오버레이 (원하면 나중에 옵션으로 빼도 됨) =====
-        eye_state_text = "CLOSED" if is_closed else "OPEN"
-        utils.colorBackgroundText(
-            frame,
-            f"EYE: {eye_state_text} (EAR={ear_avg:.3f})",
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.8,
-            (20, 210),
-            2,
-            utils.WHITE,
-            utils.BLUE,
-            8,
-            8,
-        )
-
-        if is_closed:
-            utils.colorBackgroundText(
-                frame,
-                f"CLOSED {closed_duration:.1f}s",
-                cv2.FONT_HERSHEY_COMPLEX,
-                0.7,
-                (20, 245),
-                2,
-                utils.BLACK,
-                utils.YELLOW,
-                6,
-                6,
-            )
-
-        if is_drowsy:
-            utils.colorBackgroundText(
-                frame,
-                "WARNING: DROWSINESS",
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.9,
-                (20, 280),
-                2,
-                utils.WHITE,
-                utils.RED,
-                8,
-                8,
-            )
 
         return {
             "eye_closed": is_closed,

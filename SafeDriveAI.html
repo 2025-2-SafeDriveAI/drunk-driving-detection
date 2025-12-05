@@ -21,12 +21,19 @@
             <img
               id="insideCam"
               src="/api/inside/stream"
-              style="width: 640px; height: auto"
+              style="width: 640px; height: 500px"
             />
           </div>
-          <div class="info">
-            <h4>운전자 상태</h4>
-            <p>졸음 감지 준비 중</p>
+          <div class="driver-card-bottom">
+            <div class="driver-stats">
+              <p class="driver-label">운전자 상태</p>
+              <p>pitch: <span id="pitch">-</span></p>
+              <p>eye closed: <span id="eye_sec">-</span>s</p>
+              <p>blushed: <span id="flushed_val">-</span></p>
+            </div>
+            <div class="driver-risk">
+              <span id="risk_text" class="risk-text risk-normal"> 정상 </span>
+            </div>
           </div>
         </div>
 
