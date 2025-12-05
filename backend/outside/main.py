@@ -155,7 +155,7 @@ def inside_stream():
     내부 카메라(운전자 모니터링) 웹캠 스트림 (MJPEG)
     """
     def frame_generator():
-        for frame in generate_inside_frames(camera_index=1):
+        for frame in generate_inside_frames(camera_index=0):
             ret, buf = cv2.imencode(".jpg", frame)
             if not ret:
                 continue
