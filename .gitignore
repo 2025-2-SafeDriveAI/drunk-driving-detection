@@ -8,6 +8,8 @@ __pycache__/
 # 프로젝트에서 제외할 폴더
 outputs/
 uploads/
+backend/outputs/
+backend/uploads/
 
 # 기타 OS 불필요 파일
 .DS_Store
