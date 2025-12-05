@@ -10,7 +10,7 @@ class HeadDropDetector:
         self,
         alpha_ema=0.2,
         baseline_smooth=0.998,
-        th_enter=4.0,
+        th_enter=2.0,
         th_exit=2.0,
         t_hold=0.35,
         cooldown=1.0,
@@ -25,6 +25,15 @@ class HeadDropDetector:
         self.ema = None
         self.baseline = None
         self.state = "idle" 
+        self.drop_start = None
+        self.peak_drop = 0.0
+        self.cooldown_end = 0.0
+
+    def reset(self):
+        """baseline / 상태 초기화 (영점 재조절용)"""
+        self.ema = None
+        self.baseline = None
+        self.state = "idle"
         self.drop_start = None
         self.peak_drop = 0.0
         self.cooldown_end = 0.0

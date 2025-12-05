@@ -18,6 +18,7 @@ INSIDE_STATE = {
     "risk_level": "NORMAL",
 }
 
+RECALIB_REQUEST = True
 
 
 # ========== NEW PITCH (EYE→CHIN vertical difference) ==========
@@ -78,6 +79,10 @@ def compute_yaw_roll(face_res: FaceMeshResult) -> tuple[float, float]:
 
     return float(yaw), roll
 
+def request_recalibration():
+    """외부(FastAPI)에서 호출해서 다음 프레임에서 영점 재조절되도록 하는 함수"""
+    global RECALIB_REQUEST
+    RECALIB_REQUEST = True
 
 def generate_inside_frames(camera_index: int = 0):
     """
@@ -114,6 +119,7 @@ def generate_inside_frames(camera_index: int = 0):
     disp_yaw = None
     disp_drop = None
 
+    # RiskAnalyzer 내부 레벨 (참고용)
     last_risk_level = "NORMAL"
 
     t0 = time.time()
@@ -139,18 +145,27 @@ def generate_inside_frames(camera_index: int = 0):
             pitch_deg = compute_pitch(face_res)
             yaw_deg, roll_deg = compute_yaw_roll(face_res)
 
-            # ----- 초기 캘리브레이션 -----
+            global RECALIB_REQUEST
+            if RECALIB_REQUEST:
+                RECALIB_REQUEST = False
+                zero_pitch = pitch_deg
+                zero_yaw = yaw_deg
+                zero_roll = roll_deg
+                drop_detector.reset()
+                print("[Inside] Recalibrated: pitch=%.2f yaw=%.2f" % (zero_pitch, zero_yaw))
+
+            # ----- 캘리브레이션 & 상대각 -----
             if zero_pitch is None:
                 zero_pitch = pitch_deg
                 zero_yaw = yaw_deg
                 zero_roll = roll_deg
                 print("[Init calib] pitch=%.2f yaw=%.2f" % (zero_pitch, zero_yaw))
 
-            pitch_rel = zero_pitch - pitch_deg   # head down (+)
+            pitch_rel = zero_pitch - pitch_deg
             yaw_rel = yaw_deg - zero_yaw
             roll_rel = roll_deg - zero_roll
 
-            # ----- 속도 계산 -----
+            # ----- 속도 -----
             if last_t is None:
                 vel_pitch = 0.0
                 vel_yaw = 0.0
@@ -167,7 +182,48 @@ def generate_inside_frames(camera_index: int = 0):
             drop_event, drop_val, ema_p, base_p, drop_state = \
                 drop_detector.update(pitch_rel, t)
 
-            # ----- 위험도 분석 -----
+            # --------------------------------------------
+            #   안정적인 head-drop 감지 (3초 유지)
+            # --------------------------------------------
+
+            DROP_THRESHOLD = 4.0           # pitch_rel 기준
+            RECOVER_THRESHOLD = 2.5        # 회복은 더 느슨하게
+            ENTER_STABLE_TIME = 0.3        # 진입 최소 유지 시간
+            REQUIRED_DROP_TIME = 2.0       # 3초 유지해야 DROP 확정
+
+            # 상태 변수 (static-like)
+            if not hasattr(generate_inside_frames, "stable_start"):
+                generate_inside_frames.stable_start = None
+
+            if not hasattr(generate_inside_frames, "is_stable"):
+                generate_inside_frames.is_stable = False
+
+            # 현재 숙임인지 판단
+            is_low = pitch_rel > DROP_THRESHOLD
+
+            if is_low:
+                # 들어오면 시간 기록
+                if generate_inside_frames.stable_start is None:
+                    generate_inside_frames.stable_start = t
+                
+                # ENTER_STABLE_TIME 이상 유지되면 stable
+                if (t - generate_inside_frames.stable_start) >= ENTER_STABLE_TIME:
+                    generate_inside_frames.is_stable = True
+            else:
+                # 회복 threshold 아래면 완전히 reset
+                if pitch_rel < RECOVER_THRESHOLD:
+                    generate_inside_frames.stable_start = None
+                    generate_inside_frames.is_stable = False
+
+            # 최종 3초 유지 여부
+            if generate_inside_frames.is_stable and \
+            generate_inside_frames.stable_start is not None:
+                is_drop_3s = (t - generate_inside_frames.stable_start) >= REQUIRED_DROP_TIME
+            else:
+                is_drop_3s = False
+
+
+            # ----- RiskAnalyzer -----
             risk_analyzer.update(
                 t=t,
                 pitch_rel=pitch_rel,
@@ -177,16 +233,20 @@ def generate_inside_frames(camera_index: int = 0):
                 vel_yaw=vel_yaw,
                 drop_event=drop_event
             )
-            risk_level, feats = risk_analyzer.evaluate(t)
-            if risk_level is not None:
-                last_risk_level = risk_level
+            ra_level, feats = risk_analyzer.evaluate(t)
+            if ra_level is not None:
+                last_risk_level = ra_level
 
             # ----- 눈 감김 분석 -----
             eye_result = eye_detector.update(t, face_res)
-            if eye_result["drowsy"] and last_risk_level != "WARNING":
-                last_risk_level = "WARNING"
+            eye_closed = eye_result["drowsy"]     # 2초 이상 감김 기준
 
-            # ----- 스무딩 (나중에 상태 API에서 쓸 수 있음) -----
+            # 🔹 홍조 탐지는 아직 구현 안 됐으면 False 로 두기
+            flushed = False
+            # flush_result = flush_detector.update(...)
+            # flushed = flush_result["is_flushed"]
+
+            # ----- 스무딩 -----
             if disp_pitch is None:
                 disp_pitch = pitch_rel
                 disp_yaw = yaw_rel
@@ -196,25 +256,27 @@ def generate_inside_frames(camera_index: int = 0):
                 disp_yaw   = (1 - DISPLAY_ALPHA) * disp_yaw   + DISPLAY_ALPHA * yaw_rel
                 disp_drop  = (1 - DISPLAY_ALPHA) * disp_drop  + DISPLAY_ALPHA * drop_val
 
-            # 🔹 내부 상태 전역 변수 업데이트 (status API에서 사용)
-            # 졸음/홍조/고개 떨어짐 룰은 나중에 더 정교하게 바꿀 수 있음
-            eye_closed = eye_result["drowsy"]           # 2초 이상 감김
-            flushed = False                             # 아직 홍조 탐지 없으니 일단 False
-            head_drop = drop_event                      # 간단히 drop_event 사용
+            # ==========================
+            #   최종 위험도 룰
+            # ==========================
+            # eye_closed = 눈 2초 이상 감김
+            # flushed    = 홍조
+            # is_drop_3s = 고개 떨어진 상태 2초 이상
 
-            if head_drop:
-                risk_level = "DANGER"
+            if is_drop_3s:
+                final_risk = "DANGER"   # 음주 위험
             elif eye_closed and flushed:
-                risk_level = "DANGER"
+                final_risk = "DANGER"
             elif eye_closed or flushed:
-                risk_level = "SUSPECT"
+                final_risk = "SUSPECT"  # 음주 의심
             else:
-                risk_level = "NORMAL"
+                final_risk = "NORMAL"
 
+            # ----- 상태 API로 전달할 값 업데이트 -----
             INSIDE_STATE["pitch"] = float(disp_pitch)
             INSIDE_STATE["eye_closed_sec"] = float(eye_result["closed_duration"])
             INSIDE_STATE["flushed_value"] = 1.0 if flushed else 0.0
-            INSIDE_STATE["risk_level"] = risk_level
+            INSIDE_STATE["risk_level"] = final_risk
 
             # 최종 프레임 반환
             yield frame

@@ -17,6 +17,21 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   startInsideStatusPolling();
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "c" || e.key === "C") {
+      fetch(`${API}/api/inside/recalibrate`, {
+        method: "POST",
+      })
+        .then((r) => {
+          if (!r.ok) throw new Error("recalibrate 실패");
+          console.log("✅ 내부 카메라 영점 재조절 요청 완료");
+        })
+        .catch((err) => {
+          console.error("❌ 영점 재조절 요청 실패:", err);
+        });
+    }
+  });
 });
 
 function startUpload(file) {

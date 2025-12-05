@@ -101,7 +101,7 @@ body {
 
 /* 하단: 운전자 상태 텍스트 영역 */
 .driver-card-bottom {
-  margin-top: 16px;
+  margin-top: 10px;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -110,19 +110,33 @@ body {
 
 /* 왼쪽 텍스트 묶음 */
 .driver-stats {
-  font-size: 0.95rem;
+  font-size: 1.2rem;
   line-height: 1.7;
   color: #333;
 }
+
 .driver-label {
-  font-weight: 600;
+  font-weight: 900;
+  margin-left: 6px;
   margin-bottom: 6px;
+}
+
+.driver-stats span {
+  font-weight: bold;
+  margin-left: 8px;
+  display: inline-block;
+}
+
+.driver-stats p {
+  font-weight: bold;
+  margin-left: 8px;
 }
 
 /* 오른쪽: 위험도 텍스트 */
 .driver-risk {
   text-align: right;
   flex-shrink: 0;
+  margin-right: 8px;
 }
 #risk_text {
   font-size: 1.6rem;

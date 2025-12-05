@@ -16,7 +16,7 @@ from backend.outside.video_processor import VideoProcessor
 from backend.outside.job_manager import JobManager
 
 import cv2 
-from backend.inside.main_inside import generate_inside_frames, INSIDE_STATE
+from backend.inside.main_inside import generate_inside_frames, INSIDE_STATE, request_recalibration
 
 
 # FastAPI 앱 생성
@@ -179,7 +179,13 @@ def inside_status():
     """
     return INSIDE_STATE
 
-
+@app.post("/api/inside/recalibrate")
+def inside_recalibrate():
+    """
+    내부 카메라 영점 재조절 (키보드 C 누르면 호출)
+    """
+    request_recalibration()
+    return {"status": "ok"}
 
 
 async def process_video_background(job_id: str, input_path: str, output_path: str):
