@@ -1,4 +1,4 @@
-// SafeDriveAI.js - 최종 완성 버전 (경고음 + 음성 멘트)
+// SafeDriveAI.js - 최종 완성 버전 (실시간 평균 SDLP 업데이트 로직 복구 및 수정)
 const API = "http://127.0.0.1:8000";
 let jobId = null;
 let pollInterval = null;
@@ -117,6 +117,9 @@ function startUpload(file) {
     
     // 외부 패널 상태 초기화
     updateExternalPanelStatus("processing");
+    
+    // SDLP 초기화
+    document.getElementById("sdlp").textContent = "0.000";
 
     const form = new FormData();
     form.append("video", file);
@@ -151,21 +154,22 @@ function pollStatus() {
                 return r.json();
             })
             .then(s => {
-                console.log("📊 진행률:", s.progress + "%", "SDLP:", s.sdlp);
+                // 백엔드에서 s.sdlp와 s.risk_score를 직접 보낸다고 가정
+                console.log("📊 진행률:", s.progress + "%", "SDLP:", s.sdlp, "Risk:", s.risk_score);
                 
                 // 진행률 표시 (외부 패널에만!)
                 document.getElementById("progress-text").textContent = s.progress + "%";
 
-                // 실시간 SDLP 업데이트
+                // ⭐ 실시간 SDLP 업데이트
                 if (s.sdlp !== undefined) {
-                    document.getElementById("sdlp").textContent = s.sdlp.toFixed(3);
+                    document.getElementById("sdlp").textContent = s.sdlp.toFixed(3); // HTML의 <span id="sdlp">에 표시
                 }
                 
-                // 실시간 Risk Score 업데이트
+                // ⭐ 실시간 Risk Score 업데이트
                 if (s.risk_score !== undefined) {
-                    updateRiskDisplay(s.risk_score);
+                    updateRiskDisplay(s.risk_score); // updateRiskDisplay 함수가 HTML의 <span id="risk-status"> 등에 표시
                 }
-
+                
                 // 완료
                 if (s.done && s.result_video_url) {
                     clearInterval(pollInterval);
@@ -220,7 +224,7 @@ function updateExternalPanelStatus(status) {
     const panel = document.getElementById("external-panel");
     
     // 기존 상태 클래스 제거
-    panel.classList.remove("status-normal", "status-warning", "status-danger");
+    panel.classList.remove("status-normal", "status-warning", "status-danger", "status-processing");
     
     if (status === "normal") {
         panel.classList.add("status-normal");
@@ -228,6 +232,8 @@ function updateExternalPanelStatus(status) {
         panel.classList.add("status-warning");
     } else if (status === "danger") {
         panel.classList.add("status-danger");
+    } else if (status === "processing") {
+         panel.classList.add("status-processing");
     }
 }
 
@@ -286,16 +292,24 @@ function showResult(status) {
     video.style.display = "block";
     video.play();
 
+    // 최종 SDLP 평균값 표시 (진행 중 표시된 값 유지 또는 최종 값 사용)
+    // 백엔드가 최종 결과 시에도 'sdlp' 필드에 최종 평균을 담아 보낸다고 가정
+    if (status.sdlp !== undefined) { 
+         document.getElementById("sdlp").textContent = status.sdlp.toFixed(3);
+    }
+    
+    // 최종 판정 업데이트 (백엔드에서 verdict 텍스트를 넘겨준다고 가정)
+    // updateFinalVerdict(status.risk_score, status.verdict || "분석 완료");
+
     // 외부 패널 상태 업데이트 + 🔊 경고음/음성!
     if (status.risk_score < 30) {
         updateExternalPanelStatus("normal");
-        // 정상은 조용~
     } else if (status.risk_score < 70) {
         updateExternalPanelStatus("warning");
-        playAlertWithVoice("warning");  // 🔊 삐삐 + "의심됩니다"
+        playAlertWithVoice("warning");
     } else {
         updateExternalPanelStatus("danger");
-        playAlertWithVoice("danger");  // 🔊 삐삐 + "위험합니다"
+        playAlertWithVoice("danger");
     }
     
     // Risk 표시 최종 업데이트 (외부 패널에만!)
@@ -308,5 +322,5 @@ function showResult(status) {
         }
     };
     
-    console.log("🎉 외부 분석 완료:", status.verdict, "Risk:", status.risk_score);
+    console.log("🎉 외부 분석 완료:", status.verdict, "Risk:", status.risk_score, "Avg SDLP:", status.sdlp);
 }

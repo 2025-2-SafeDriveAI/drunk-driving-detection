@@ -182,61 +182,44 @@ def get_status(job_id: str):
     
     job = jobs[job_id]
     
+    # ⭐ 1. job 딕셔너리에서 SDLP와 Risk Score를 직접 가져옴 (LaneAgent의 업데이트 방식과 일치)
+    realtime_sdlp = job.get('sdlp', 0.0) 
+    realtime_risk_score = job.get('risk_score', 0)
+    
     # 기본 응답 구조 설정
     response = {
         "job_id": job_id,
         "status": job['status'],
         "progress": job.get('progress', 0),
-        "sdlp": 0.0,
-        "risk_score": 0,
+        
+        # ⭐ 2. 실시간 SDLP와 Risk Score를 최상위 레벨에 직접 매핑 (JS 호환)
+        "sdlp": round(realtime_sdlp, 3), 
+        "risk_score": realtime_risk_score,
+        
         "done": job['status'] == 'complete',
         "error": job.get('error'),
-        "result_video_url": None # JS가 이 키를 최상위에서 찾도록 초기화
+        "result_video_url": None 
     }
-    
-    # 진행 중 데이터 매핑 (JS의 pollStatus 함수가 실시간으로 사용)
-    if 'current_data' in job and job['current_data']:
-        response['sdlp'] = round(job['current_data'].get('sdlp', 0.0), 3)
-        # lane_agent의 risk: 0(정상), 1(불안정), 2(이탈)
-        risk_level = job['current_data'].get('risk', 0)
-        response['risk_score'] = risk_level * 40 # 0->0, 1->40, 2->80
     
     # 완료 시 결과 데이터 매핑 (JS의 showResult 함수가 최종적으로 사용)
     if job['status'] == 'complete' and job.get('result'):
         result = job['result']
-        final_status = result.get('final_status', {})
         
-        # LaneAgent가 저장한 video_url을 최상위 키로 옮김
+        # LaneAgent의 최종 결과를 최상위 필드로 사용
         response["result_video_url"] = result.get('video_url')
+        response["sdlp"] = round(result['avg_sdlp'], 3) # 최종 SDLP 평균
+        response["risk_score"] = result['risk_score'] # 최종 Risk Score
+        response["verdict"] = result['verdict'] # 최종 판정 텍스트
         
-        # LaneAgent의 'color_class'를 기준으로 프론트엔드 메시지 결정
-        color_class = final_status.get('color_class', 'green')
-        
-        if color_class == 'red':
-            response["verdict"] = "음주 위험"
-            response["alert"] = True
-            response["message"] = "음주운전 위험 수준입니다! (SDLP/S자 주행 과다)"
-            response["risk_score"] = 90
-        elif color_class == 'yellow':
-            response["verdict"] = "음주 의심"
-            response["alert"] = True
-            response["message"] = "음주운전이 의심됩니다. (주의 운전 필요)"
-            response["risk_score"] = 60
-        else:
-            response["verdict"] = "정상 주행"
-            response["alert"] = False
-            response["message"] = "정상적인 주행 패턴입니다."
-            response["risk_score"] = 10
-            
-        # 상세 데이터 추가 (선택)
-        response["detail"] = {
+        # 이전 final_status 로직은 제거하고 LaneAgent가 보낸 최종 데이터 사용
+        # (JS가 필요로 할 수 있는 상세 데이터)
+        response["detail"] = { 
             "departures": result.get('lane_departures', 0),
             "unstable_count": result.get('unstable_driving_count', 0),
-            "avg_sdlp": round(final_status.get('avg_sdlp', 0), 3)
         }
 
-    return response
 
+    return response
 
 @app.get("/api/external/download/{job_id}")
 def download_video(job_id: str):
