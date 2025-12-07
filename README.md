@@ -1,4 +1,4 @@
-# SafeDriveAI 통합 프로젝트
+# 🚘 SafeDriveAI 
 
 음주·졸음 운전 탐지 시스템 - 내부 카메라 + 외부 카메라 통합 버전
 
@@ -89,8 +89,3 @@ http://127.0.0.1:8000
 - `GET /api/external/status/{job_id}` - 처리 상태
 - `GET /api/external/download/{job_id}` - 결과 다운로드
 
-## ⚠️ 주의사항
-
-1. **웹캠 권한**: 브라우저에서 웹캠 권한을 허용해야 합니다
-2. **Windows**: CAP_DSHOW 백엔드를 사용합니다
-3. **모델 파일**: flush 분석을 위해 모델 파일이 필요합니다
