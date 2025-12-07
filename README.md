@@ -48,19 +48,13 @@ cd SafeDriveAI/backend
 pip install -r requirements.txt
 ```
 
-### 2. 모델 파일 복사 (중요!)
-`backend/inside/flush/models/` 폴더에 다음 파일들을 넣으세요:
-- `autoencoder_scaler.npz`
-- `autoencoder_error_stats.npz`
-- `autoencoder_flushing.pt`
-
-### 3. 서버 실행
+### 2. 서버 실행
 ```bash
 cd SafeDriveAI/backend
 python main.py
 ```
 
-### 4. 브라우저 접속
+### 3. 브라우저 접속
 ```
 http://127.0.0.1:8000
 ```
