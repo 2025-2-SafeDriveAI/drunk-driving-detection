@@ -1,0 +1,19 @@
+# Python venv
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+outputs/
+uploads/
+backend/outputs/
+backend/uploads/
+
+# 기타 OS 불필요 파일
+.DS_Store
+
+*.pth
+*.pt
+*.onnx
+*.pkl
