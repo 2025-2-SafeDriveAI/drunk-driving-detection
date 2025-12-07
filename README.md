@@ -32,7 +32,7 @@ SafeDriveAI/
     │       ├── rppg_extractor.py
     │       ├── rppg_face.py
     │       ├── oneclass_autoencoder.py
-    │       └── models/  ← 모델 파일 넣기!
+    │       └── models/  ← 모델 파일 
     └── outside/         # 외부 카메라 모듈
         ├── lane_detector.py
         ├── lane_visualizer.py
