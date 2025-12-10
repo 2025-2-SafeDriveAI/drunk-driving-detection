@@ -70,7 +70,7 @@ def get_inside_generator():
     global inside_generator
     with inside_lock:
         if inside_generator is None:
-            inside_generator = generate_inside_frames(camera_index=0)
+            inside_generator = generate_inside_frames(camera_index=1)
         return inside_generator
 
 
@@ -169,7 +169,7 @@ def inside_status():
     return {
         "pitch": INSIDE_STATE.get("pitch", 0.0),
         "eye_closed_sec": INSIDE_STATE.get("eye_closed_sec", 0.0),
-        "flushed_value": INSIDE_STATE.get("flushed_value", 0.0),
+        "flushing_features": INSIDE_STATE.get("flushing_features", {"amp": 0.0, "mean_r": 0.0}), 
         "risk_level": INSIDE_STATE.get("risk_level", "NORMAL")
     }
 

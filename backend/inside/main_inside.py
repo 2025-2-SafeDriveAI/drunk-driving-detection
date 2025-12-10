@@ -19,10 +19,12 @@ from .flush.realtime_flushing import FlushingDetector
 
 DISPLAY_ALPHA = 0.1
 INSIDE_STATE = {
-    "pitch": 0.0,
-    "eye_closed_sec": 0.0,
-    "flushed_value": 0.0,
-    "risk_level": "NORMAL",
+     "pitch": 0.0,
+     "eye_closed_sec": 0.0,
+     "flushing_features": {
+        "amp": 0.0,
+        "mean_r": 0.0
+    },"risk_level": "NORMAL",
 }
 
 RECALIB_REQUEST = True
@@ -264,10 +266,12 @@ def generate_inside_frames(camera_index: int = 0):
                 final_risk = "NORMAL"
 
             # ----- 상태 API로 전달할 값 업데이트 -----
-            INSIDE_STATE["pitch"] = float(disp_pitch)
+            INSIDE_STATE["pitch"] = float(disp_pitch) 
             INSIDE_STATE["eye_closed_sec"] = float(eye_result["closed_duration"])
-            INSIDE_STATE["flushed_value"] = float(last_flush_features["smooth_err"])
             INSIDE_STATE["risk_level"] = final_risk
+
+            INSIDE_STATE["flushing_features"]["amp"] = float(last_flush_features["amp"])
+            INSIDE_STATE["flushing_features"]["mean_r"] = float(last_flush_features["mean_r"])
 
             # 최종 프레임 반환
             yield frame
